@@ -1,0 +1,10 @@
+#ifndef SERVER_HANDLER_H_
+#define SERVER_HANDLER_H_
+
+typedef struct server_handler *server_handler;
+
+server_handler sh_new(void);
+int sh_listen_connections(server_handler, int port);
+void sh_free(server_handler);
+
+#endif
