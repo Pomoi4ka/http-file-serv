@@ -1,0 +1,3 @@
+[submodule "src/libco"]
+	path = src/libco
+	url = https://github.com/higan-emu/libco.git
