@@ -20,7 +20,7 @@ struct handler {
     struct connections *cons;
     struct pollfd *pfd;
     union {
-        void (*routine)(struct connections *c, struct pollfd *pfd);
+        void (*routine)(struct handler *hnd);
         struct task task;
     } as;
 };

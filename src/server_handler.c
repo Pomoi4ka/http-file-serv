@@ -122,7 +122,7 @@ struct handler *get_handler(struct connections *c, struct pollfd *pfd)
     return r;
 }
 
-struct handler function_handler(int fd, void (*routine)(struct connections *c, struct pollfd *pfd))
+struct handler function_handler(int fd, void (*routine)(struct handler *hnd))
 {
     struct handler hnlr = {0};
     hnlr.type = HT_ROUTINE;
@@ -141,13 +141,13 @@ struct handler client_handler(int fd)
     return hnd;
 }
 
-void accept_connection(struct connections *c, struct pollfd *pfd)
+void accept_connection(struct handler *hnd)
 {
     char buf[32];
     struct sockaddr_in6 ain;
     socklen_t len = sizeof ain;
-    int csock = accept(pfd->fd, (struct sockaddr*)&ain, &len);
-    pfd->revents = 0;
+    int csock = accept(hnd->pfd->fd, (struct sockaddr*)&ain, &len);
+    hnd->pfd->revents = 0;
 
     if (csock < 0) {
         fprintf(stderr, "ERROR: could not accept: %s\n",
@@ -168,14 +168,14 @@ void accept_connection(struct connections *c, struct pollfd *pfd)
                   ((struct sockaddr_in6 *)&ain)->sin6_port));
     }
 
-    add_handler(c, client_handler(csock), 0);
+    add_handler(hnd->cons, client_handler(csock), 0);
 }
 
 void invoke_handler(struct handler *hnd)
 {
     switch (hnd->type) {
     case HT_ROUTINE:
-        hnd->as.routine(hnd->cons, hnd->pfd);
+        hnd->as.routine(hnd);
         break;
     case HT_TASK:
         co_switch(hnd->as.task.exec_ctx);
@@ -227,18 +227,18 @@ void print_connections(void *_c, void *_data)
            handler->type == HT_TASK ? "task" : "uknown");
 }
 
-void prompting(struct connections *c, struct pollfd *pfd)
+void prompting(struct handler *hnd)
 {
     char command[64];
-    if (pfd->events == POLLOUT) {
-        pfd->events = POLLIN;
+    if (hnd->pfd->events == POLLOUT) {
+        hnd->pfd->events = POLLIN;
         goto prompt;
     } else scanf("%s", command);
 
     if (strcmp(command, "connections") == 0) {
-        rbtree_traverse(c->handlers, NULL, print_connections);
+        rbtree_traverse(hnd->cons->handlers, NULL, print_connections);
     } else if (strcmp(command, "halt") == 0) {
-        c->halt_server = 1;
+        hnd->cons->halt_server = 1;
     } else {
         printf("Unknown command: %s\n", command);
     }

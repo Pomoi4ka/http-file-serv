@@ -35,7 +35,7 @@ static void socket_connection(struct handler *handler)
     char buf[64];
     char print_buf[64];
     int n;
-    printf("Created new socket connection with fd: %d!\n", handler->fd);
+    printf("Created new socket connection with fd: %d, stack: %p!\n", handler->fd, buf);
     printf("Waiting out...\n");
 
     wait_trans(handler);
