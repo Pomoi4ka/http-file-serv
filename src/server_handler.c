@@ -50,8 +50,8 @@ struct polls {
     size_t capacity;
 };
 
-struct fds {
-    int *items;
+struct handlers {
+    struct handler **items;
     size_t count;
     size_t capacity;
 };
@@ -59,7 +59,7 @@ struct fds {
 struct connections {
     int halt_server;
     struct polls polls;
-    struct fds fds_to_remove;
+    struct handlers handlers_to_remove;
     Map(fd, struct handler) handlers;
 };
 
@@ -68,32 +68,35 @@ int cmp_handler(void *h1, void *h2)
     return ((struct handler*)h1)->fd - ((struct handler*)h2)->fd;
 }
 
-void cons_add_fd(struct connections *c, int fd, int events)
+struct pollfd *cons_add_fd(struct connections *c, int fd, int events)
 {
     struct pollfd pfd = {0};
     pfd.fd = fd;
     pfd.events = events;
 
     da_append(&c->polls, pfd);
+    return &c->polls.items[c->polls.count - 1];
 }
 
-void add_handler(struct connections *c, struct handler hlr)
+void add_handler(struct connections *c, struct handler hlr, int events)
 {
     struct handler *hp = rbtree_insert(c->handlers, &hlr);
     if (hp == NULL) {
         assert(0 && "handler for fd is already in the table");
     }
-    cons_add_fd(c, hlr.fd, POLLIN);
+    hp->pfd = cons_add_fd(c, hlr.fd, events);
     if (hp->type == HT_TASK) {
         *hp->as.task.handler = hp;
+        co_switch(hp->as.task.exec_ctx);
     }
 }
 
-void del_handler(Map(int, struct handler) handlers, int fd)
+void del_handler(Map(int, struct handler) handlers, struct handler *hnd)
 {
-    struct handler h;
-    h.fd = fd;
-    rbtree_delete(handlers, &h);
+    if (hnd->type == HT_TASK) {
+        co_delete(hnd->as.task.exec_ctx);
+    }
+    rbtree_delete(handlers, hnd);
 }
 
 void polls_remove_fd(struct polls *polls, int fd)
@@ -164,7 +167,7 @@ void accept_connection(struct connections *c, struct pollfd *pfd)
                   ((struct sockaddr_in6 *)&ain)->sin6_port));
     }
 
-    add_handler(c, client_handler(csock));
+    add_handler(c, client_handler(csock), 0);
 }
 
 void invoke_handler(struct handler *hnd)
@@ -185,12 +188,12 @@ void invoke_handler(struct handler *hnd)
 void purge_fds(struct connections *cs)
 {
     size_t i;
-    for (i = 0; i < cs->fds_to_remove.count; ++i) {
-        int fd = cs->fds_to_remove.items[i];
-        del_handler(cs->handlers, fd);
-        polls_remove_fd(&cs->polls, fd);
+    for (i = 0; i < cs->handlers_to_remove.count; ++i) {
+        struct handler *hnd = cs->handlers_to_remove.items[i];
+        del_handler(cs->handlers, hnd);
+        polls_remove_fd(&cs->polls, hnd->fd);
     }
-    cs->fds_to_remove.count = 0;
+    cs->handlers_to_remove.count = 0;
 }
 
 void poll_fds(struct connections *cs)
@@ -201,14 +204,46 @@ void poll_fds(struct connections *cs)
         fprintf(stderr, "ERROR: poll failed\n");
         assert(0 && "unexpected");
     }
+    printf("\r");
     for (i = 0, k = 0; i < cs->polls.count && k < (size_t)n; ++i) {
         struct pollfd *cpfd = &cs->polls.items[i];
+        if (cpfd->fd == 0 && !cpfd->revents) cpfd->events = POLLOUT;
         if (!cpfd->revents) continue;
         ++k;
 
         invoke_handler(get_handler(cs, cpfd));
     }
     purge_fds(cs);
+
+}
+
+void print_connections(void *_c, void *_data)
+{
+    struct handler *handler = _c;
+    (void) _data;
+
+    printf("    Fd: %d\n", handler->fd);
+    printf("    Type: %s\n", handler->type == HT_ROUTINE ? "routine" :
+           handler->type == HT_TASK ? "task" : "uknown");
+}
+
+void prompting(struct connections *c, struct pollfd *pfd)
+{
+    char command[64];
+    if (pfd->events == POLLOUT) {
+        pfd->events = POLLIN;
+        goto prompt;
+    } else scanf("%s", command);
+
+    if (strcmp(command, "connections") == 0) {
+        rbtree_traverse(c->handlers, NULL, print_connections);
+    } else {
+        printf("Unknown command: %s\n", command);
+    }
+
+ prompt:
+    printf("> ");
+    fflush(stdout);
 }
 
 int sh_listen_connections(server_handler sh, int port)
@@ -237,7 +272,8 @@ int sh_listen_connections(server_handler sh, int port)
     cons.handlers = rbtree_new(struct handler);
     rbtree_set_compar(cons.handlers, cmp_handler);
 
-    add_handler(&cons, function_handler(sh->sock, accept_connection));
+    add_handler(&cons, function_handler(sh->sock, accept_connection), POLLIN);
+    add_handler(&cons, function_handler(0, prompting), POLLOUT);
     while (!cons.halt_server) {
         poll_fds(&cons);
     }
@@ -247,6 +283,6 @@ int sh_listen_connections(server_handler sh, int port)
 
 void remove_handler(struct handler *h)
 {
-    da_append(&h->cons->fds_to_remove, h->fd);
+    da_append(&h->cons->handlers_to_remove, h);
     close(h->fd);
 }
