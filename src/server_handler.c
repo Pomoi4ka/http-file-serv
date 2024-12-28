@@ -102,11 +102,12 @@ void del_handler(Map(int, struct handler) handlers, struct handler *hnd)
 void polls_remove_fd(struct polls *polls, int fd)
 {
     size_t i;
-    struct pollfd *pfd;
+    struct pollfd *pfd = NULL;
     for (i = 0; i < polls->count; ++i) {
         pfd = &polls->items[i];
         if (pfd->fd == fd) break;
     }
+    assert(pfd);
     memmove(pfd, pfd + 1, (--polls->count - (pfd - polls->items))*sizeof(*pfd));
 }
 
@@ -143,9 +144,9 @@ struct handler client_handler(int fd)
 void accept_connection(struct connections *c, struct pollfd *pfd)
 {
     char buf[32];
-    struct sockaddr ain;
+    struct sockaddr_in6 ain;
     socklen_t len = sizeof ain;
-    int csock = accept(pfd->fd, &ain, &len);
+    int csock = accept(pfd->fd, (struct sockaddr*)&ain, &len);
     pfd->revents = 0;
 
     if (csock < 0) {
@@ -154,7 +155,7 @@ void accept_connection(struct connections *c, struct pollfd *pfd)
         return;
     }
 
-    if (inet_ntop(ain.sa_family, ain.sa_family == AF_INET ?
+    if (inet_ntop(ain.sin6_family, ain.sin6_family == AF_INET ?
                   (void*)&((struct sockaddr_in *)&ain)->sin_addr :
                   (void*)&((struct sockaddr_in6 *)&ain)->sin6_addr,
                   buf, sizeof buf) == NULL) {
@@ -162,7 +163,7 @@ void accept_connection(struct connections *c, struct pollfd *pfd)
                 strerror(errno));
     } else {
         printf("Accepted connection from %s:%d\n", buf,
-               ntohs(ain.sa_family == AF_INET ?
+               ntohs(ain.sin6_family == AF_INET ?
                   ((struct sockaddr_in *)&ain)->sin_port :
                   ((struct sockaddr_in6 *)&ain)->sin6_port));
     }
