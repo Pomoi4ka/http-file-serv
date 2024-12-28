@@ -191,8 +191,8 @@ void purge_fds(struct connections *cs)
     size_t i;
     for (i = 0; i < cs->handlers_to_remove.count; ++i) {
         struct handler *hnd = cs->handlers_to_remove.items[i];
-        del_handler(cs->handlers, hnd);
         polls_remove_fd(&cs->polls, hnd->fd);
+        del_handler(cs->handlers, hnd);
     }
     cs->handlers_to_remove.count = 0;
 }
@@ -215,7 +215,6 @@ void poll_fds(struct connections *cs)
         invoke_handler(get_handler(cs, cpfd));
     }
     purge_fds(cs);
-
 }
 
 void print_connections(void *_c, void *_data)
@@ -238,6 +237,8 @@ void prompting(struct connections *c, struct pollfd *pfd)
 
     if (strcmp(command, "connections") == 0) {
         rbtree_traverse(c->handlers, NULL, print_connections);
+    } else if (strcmp(command, "halt") == 0) {
+        c->halt_server = 1;
     } else {
         printf("Unknown command: %s\n", command);
     }
@@ -245,6 +246,14 @@ void prompting(struct connections *c, struct pollfd *pfd)
  prompt:
     printf("> ");
     fflush(stdout);
+}
+
+void terminate_coroutines(void *_h, void *data)
+{
+    struct handler *h = _h;
+    (void) data;
+
+    remove_handler(h);
 }
 
 int sh_listen_connections(server_handler sh, int port)
@@ -278,6 +287,12 @@ int sh_listen_connections(server_handler sh, int port)
     while (!cons.halt_server) {
         poll_fds(&cons);
     }
+    rbtree_traverse(cons.handlers, NULL, terminate_coroutines);
+    purge_fds(&cons);
+
+    rbtree_destroy(cons.handlers);
+    free(cons.handlers_to_remove.items);
+    free(cons.polls.items);
 
     return 0;
 }
