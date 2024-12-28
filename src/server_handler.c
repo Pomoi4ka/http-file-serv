@@ -19,30 +19,6 @@
 
 #define Map(k, v) RBTree /* Purely documentation macro */
 
-struct server_handler {
-    int sock;
-};
-
-server_handler sh_new(void)
-{
-    struct server_handler *sh, csh;
-    csh.sock = socket(AF_INET, SOCK_STREAM, 0);
-    if (csh.sock < 0) {
-        fprintf(stderr, "ERROR: could not create socket: %s\n",
-                strerror(errno));
-        return NULL;
-    }
-
-    sh = malloc(sizeof *sh);
-    memcpy(sh, &csh, sizeof *sh);
-
-    return sh;
-}
-
-void sh_free(server_handler sh)
-{
-    free(sh);
-}
 
 struct polls {
     struct pollfd *items;
@@ -62,6 +38,32 @@ struct connections {
     struct handlers handlers_to_remove;
     Map(fd, struct handler) handlers;
 };
+
+struct server_handler {
+    int sock;
+    struct connections cons;
+};
+
+server_handler sh_new(void)
+{
+    struct server_handler *sh, csh = {0};
+    csh.sock = socket(AF_INET, SOCK_STREAM, 0);
+    if (csh.sock < 0) {
+        fprintf(stderr, "ERROR: could not create socket: %s\n",
+                strerror(errno));
+        return NULL;
+    }
+
+    sh = malloc(sizeof *sh);
+    memcpy(sh, &csh, sizeof *sh);
+
+    return sh;
+}
+
+void sh_free(server_handler sh)
+{
+    free(sh);
+}
 
 int cmp_handler(void *h1, void *h2)
 {
@@ -85,6 +87,7 @@ void add_handler(struct connections *c, struct handler hlr, int events)
         assert(0 && "handler for fd is already in the table");
     }
     hp->pfd = cons_add_fd(c, hlr.fd, events);
+    hp->cons = c;
     if (hp->type == HT_TASK) {
         *hp->as.task.handler = hp;
         co_switch(hp->as.task.exec_ctx);
@@ -117,7 +120,6 @@ struct handler *get_handler(struct connections *c, struct pollfd *pfd)
     h.fd = pfd->fd;
 
     r = rbtree_get(c->handlers, &h);
-    r->cons = c;
     r->pfd = pfd;
     return r;
 }
@@ -260,7 +262,6 @@ int sh_listen_connections(server_handler sh, int port)
 {
     int opt = 1;
     struct sockaddr_in bind_addr;
-    struct connections cons = {0};
     bind_addr.sin_family = AF_INET;
     bind_addr.sin_port = htons(port);
     bind_addr.sin_addr.s_addr = 0;
@@ -279,20 +280,20 @@ int sh_listen_connections(server_handler sh, int port)
         return -1;
     }
 
-    cons.handlers = rbtree_new(struct handler);
-    rbtree_set_compar(cons.handlers, cmp_handler);
+    sh->cons.handlers = rbtree_new(struct handler);
+    rbtree_set_compar(sh->cons.handlers, cmp_handler);
 
-    add_handler(&cons, function_handler(sh->sock, accept_connection), POLLIN);
-    add_handler(&cons, function_handler(0, prompting), POLLOUT);
-    while (!cons.halt_server) {
-        poll_fds(&cons);
+    add_handler(&sh->cons, function_handler(sh->sock, accept_connection), POLLIN);
+    add_handler(&sh->cons, function_handler(0, prompting), POLLOUT);
+    while (!sh->cons.halt_server) {
+        poll_fds(&sh->cons);
     }
-    rbtree_traverse(cons.handlers, NULL, terminate_coroutines);
-    purge_fds(&cons);
+    rbtree_traverse(sh->cons.handlers, NULL, terminate_coroutines);
+    purge_fds(&sh->cons);
 
-    rbtree_destroy(cons.handlers);
-    free(cons.handlers_to_remove.items);
-    free(cons.polls.items);
+    rbtree_destroy(sh->cons.handlers);
+    free(sh->cons.handlers_to_remove.items);
+    free(sh->cons.polls.items);
 
     return 0;
 }
