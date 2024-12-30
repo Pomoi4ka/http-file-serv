@@ -1,4 +1,3 @@
-#define _XOPEN_SOURCE 500
 #include "connection.h"
 #include <assert.h>
 #include <stdio.h>
@@ -11,6 +10,8 @@
 #include "sv.h"
 
 #define STACK_SIZE 65536
+
+void http_connection(struct bufio *);
 
 static struct handler ***handler_ref;
 static cothread_t main;
@@ -65,10 +66,7 @@ static void io_write(void *_handler, const void *buf, int size)
 static void socket_connection(struct handler *handler)
 {
     struct bufio bio;
-    int n;
-    char buf[4096], *msg;
-
-    printf("Created new socket connection with fd: %d, stack: %p\n", handler->fd, buf);
+    printf("Created new socket connection with fd: %d, stack: %p\n", handler->fd, (void*)&bio);
 
     if (handler->cons->ctx) {
         char buf[8];
@@ -85,18 +83,8 @@ static void socket_connection(struct handler *handler)
 
     bio_init(&bio, handler, io_read, io_write);
 
-    n = bio_read_until(&bio, buf, "\r\n\r\n", sizeof buf);
-    if (n < 0) return;
+    http_connection(&bio);
 
-    printf("Got request: %.*s\n", n, buf);
-
-    msg =
-    "HTTP/1.1 200 OK\r\n"
-    "Connection: close\r\n\r\n"
-    "Pukeko!";
-    bio_send(&bio, msg, strlen(msg));
-
-    bio_flush(&bio);
     shutdown(handler->fd, SHUT_RDWR);
     wait_hup(handler);
 }
