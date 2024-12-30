@@ -50,13 +50,13 @@ static void io_write(void *_handler, const void *buf, int size)
     struct handler *handler = _handler;
 
     int pos = 0;
-    while (size < pos) {
+    while (pos < size) {
         int n;
         wait_trans(handler);
         if (handler->as.task.ssl) {
             n = SSL_write(handler->as.task.ssl, (char*)buf + pos, size - pos);
         } else {
-            n = SSL_write(handler->as.task.ssl, (char*)buf + pos, size - pos);
+            n = write(handler->fd, (char*)buf + pos, size - pos);
         }
         pos += n;
     }
@@ -66,7 +66,7 @@ static void socket_connection(struct handler *handler)
 {
     struct bufio bio;
     int n;
-    char buf[4096];
+    char buf[4096], *msg;
 
     printf("Created new socket connection with fd: %d, stack: %p\n", handler->fd, buf);
 
@@ -74,6 +74,9 @@ static void socket_connection(struct handler *handler)
         char buf[8];
         int n;
         n = recv(handler->fd, buf, sizeof buf, MSG_PEEK);
+        /* TODO: check whether first 8 bytes is ascii
+           since http request starts with method
+         */
         if (!sv_starts_with(sv_from_parts(buf, n), "HTTP/")) {
             handler->as.task.ssl = SSL_new(handler->cons->ctx);
             SSL_set_fd(handler->as.task.ssl, handler->fd);
@@ -87,6 +90,13 @@ static void socket_connection(struct handler *handler)
 
     printf("Got request: %.*s\n", n, buf);
 
+    msg =
+    "HTTP/1.1 200 OK\r\n"
+    "Connection: close\r\n\r\n"
+    "Pukeko!";
+    bio_send(&bio, msg, strlen(msg));
+
+    bio_flush(&bio);
     shutdown(handler->fd, SHUT_RDWR);
     wait_hup(handler);
 }
