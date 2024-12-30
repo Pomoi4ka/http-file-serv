@@ -10,34 +10,9 @@
 #include <sys/socket.h>
 #include <arpa/inet.h>
 
-#include "rb-tree.h"
-#include "da.h"
-
 #include "connection.h"
 
 #include <libco.h>
-
-#define Map(k, v) RBTree /* Purely documentation macro */
-
-
-struct polls {
-    struct pollfd *items;
-    size_t count;
-    size_t capacity;
-};
-
-struct handlers {
-    struct handler **items;
-    size_t count;
-    size_t capacity;
-};
-
-struct connections {
-    int halt_server;
-    struct polls polls;
-    struct handlers handlers_to_remove;
-    Map(fd, struct handler) handlers;
-};
 
 struct server_handler {
     int sock;
@@ -135,7 +110,7 @@ struct handler function_handler(int fd, void (*routine)(struct handler *hnd))
 
 struct handler client_handler(int fd)
 {
-    struct handler hnd;
+    struct handler hnd = {0};
     hnd.type = HT_TASK;
     hnd.fd = fd;
     hnd.as.task.interup_ctx = co_active();

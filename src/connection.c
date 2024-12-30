@@ -7,6 +7,9 @@
 #include <sys/socket.h>
 #include <poll.h>
 
+#include "bufio.h"
+#include "sv.h"
+
 #define STACK_SIZE 65536
 
 static struct handler ***handler_ref;
@@ -30,23 +33,59 @@ static void wait_trans(struct handler *handler)
     co_switch(handler->as.task.interup_ctx);
 }
 
+static int io_read(void *_handler, void *buf, int size)
+{
+    struct handler *handler = _handler;
+
+    wait_receive(handler);
+    if (handler->as.task.ssl) {
+        return SSL_read(handler->as.task.ssl, buf, size);
+    } else {
+        return read(handler->fd, buf, size);
+    }
+}
+
+static void io_write(void *_handler, const void *buf, int size)
+{
+    struct handler *handler = _handler;
+
+    int pos = 0;
+    while (size < pos) {
+        int n;
+        wait_trans(handler);
+        if (handler->as.task.ssl) {
+            n = SSL_write(handler->as.task.ssl, (char*)buf + pos, size - pos);
+        } else {
+            n = SSL_write(handler->as.task.ssl, (char*)buf + pos, size - pos);
+        }
+        pos += n;
+    }
+}
+
 static void socket_connection(struct handler *handler)
 {
-    char buf[64];
-    char print_buf[64];
+    struct bufio bio;
     int n;
-    printf("Created new socket connection with fd: %d, stack: %p!\n", handler->fd, buf);
-    printf("Waiting out...\n");
+    char buf[4096];
 
-    wait_trans(handler);
-    write(handler->fd, "Enter your name: ", 17);
-    wait_receive(handler);
+    printf("Created new socket connection with fd: %d, stack: %p\n", handler->fd, buf);
 
-    n = read(handler->fd, buf, sizeof(buf));
-    n = snprintf(print_buf, sizeof print_buf, "Hello %.*s!\n", n, buf);
+    if (handler->cons->ctx) {
+        char buf[8];
+        int n;
+        n = recv(handler->fd, buf, sizeof buf, MSG_PEEK);
+        if (!sv_starts_with(sv_from_parts(buf, n), "HTTP/")) {
+            handler->as.task.ssl = SSL_new(handler->cons->ctx);
+            SSL_set_fd(handler->as.task.ssl, handler->fd);
+        }
+    }
 
-    wait_trans(handler);
-    write(handler->fd, print_buf, n);
+    bio_init(&bio, handler, io_read, io_write);
+
+    n = bio_read_until(&bio, buf, "\r\n\r\n", sizeof buf);
+    if (n < 0) return;
+
+    printf("Got request: %.*s\n", n, buf);
 
     shutdown(handler->fd, SHUT_RDWR);
     wait_hup(handler);

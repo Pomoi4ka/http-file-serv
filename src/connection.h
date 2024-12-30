@@ -2,6 +2,32 @@
 #define CONNECTION_H_
 
 #include <libco.h>
+#include <openssl/ssl.h>
+
+#include "rb-tree.h"
+#include "da.h"
+
+#define Map(k, v) RBTree /* Purely documentation macro */
+
+struct polls {
+    struct pollfd *items;
+    size_t count;
+    size_t capacity;
+};
+
+struct handlers {
+    struct handler **items;
+    size_t count;
+    size_t capacity;
+};
+
+struct connections {
+    int halt_server;
+    struct polls polls;
+    struct handlers handlers_to_remove;
+    Map(fd, struct handler) handlers;
+    SSL_CTX *ctx;
+};
 
 enum handler_type {
     HT_ROUTINE,
@@ -12,6 +38,7 @@ struct task {
     struct handler **handler;
     cothread_t exec_ctx;
     cothread_t interup_ctx;
+    SSL *ssl;
 };
 
 struct handler {
