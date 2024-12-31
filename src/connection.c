@@ -19,7 +19,7 @@ void http_connection(struct bufio *);
 static struct handler ***handler_ref;
 static cothread_t main;
 
-static void set_timeout(struct handler *handler)
+void set_timeout(struct handler *handler)
 {
     struct timespec ts;
     double sec;
@@ -30,27 +30,26 @@ static void set_timeout(struct handler *handler)
     handler->timeout.tv_sec = sec;
     handler->timeout.tv_nsec = (sec - trunc(sec))*1e9;
 
-    rbtree_insert(handler->cons->timed, &handler);
 }
 
 static void wait_receive(struct handler *handler)
 {
     handler->pfd->events = POLLIN;
-    set_timeout(handler);
+    rbtree_insert(handler->cons->timed, &handler);
     co_switch(handler->as.task.interup_ctx);
 }
 
 static void wait_hup(struct handler *handler)
 {
     handler->pfd->events = POLLHUP;
-    set_timeout(handler);
+    rbtree_insert(handler->cons->timed, &handler);
     co_switch(handler->as.task.interup_ctx);
 }
 
 static void wait_trans(struct handler *handler)
 {
     handler->pfd->events = POLLOUT;
-    set_timeout(handler);
+    rbtree_insert(handler->cons->timed, &handler);
     co_switch(handler->as.task.interup_ctx);
 }
 

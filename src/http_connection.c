@@ -24,6 +24,8 @@ struct http_request {
     struct http_headers headers;
 };
 
+void set_timeout(void *handler);
+
 static int parse_http_request(struct http_request *hr)
 {
     sv request = sv_from_parts(hr->request_data, hr->request_size);
@@ -50,6 +52,7 @@ void http_connection(struct bufio *bio)
     struct http_request request = {0};
     int n;
 
+    set_timeout(bio->handler);
     n = bio_read_until(bio, request.request_data, "\r\n\r\n", sizeof request.request_data);
     if (n < 0) return;
     request.request_size = n;
