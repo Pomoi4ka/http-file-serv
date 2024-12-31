@@ -11,7 +11,6 @@
 
 #include <sys/socket.h>
 #include <arpa/inet.h>
-#include <math.h>
 
 #include "connection.h"
 
@@ -197,11 +196,13 @@ int timespec_diff_ms(struct timespec *ts)
 {
     struct timespec now;
     double now_s, ts_s;
+    int ms;
     if (ts->tv_sec == 0 && ts->tv_nsec == 0) return -1;
     clock_gettime(CLOCK_MONOTONIC, &now);
     now_s = now.tv_sec + now.tv_nsec/1e9;
     ts_s = ts->tv_sec + ts->tv_nsec/1e9;
-    return (ts_s - now_s)*1000;
+    ms = (ts_s - now_s)*1000;
+    return ms < 0 ? 0 : ms;
 }
 
 void poll_fds(struct connections *cs)
@@ -219,8 +220,7 @@ void poll_fds(struct connections *cs)
 
     if (n == 0) {
         remove_handler(least_yielded);
-        purge_fds(cs);
-        return;
+        goto clean;
     }
 
     printf("\r");
@@ -232,6 +232,7 @@ void poll_fds(struct connections *cs)
 
         invoke_handler(get_handler(cs, cpfd));
     }
+ clean:
     purge_fds(cs);
 }
 

@@ -4,7 +4,6 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <time.h>
-#include <math.h>
 
 #include <sys/socket.h>
 #include <poll.h>
@@ -28,8 +27,7 @@ void set_timeout(struct handler *handler)
     sec = ts.tv_sec + ts.tv_nsec/1e9 + handler->cons->timeout/1000.f;
 
     handler->timeout.tv_sec = sec;
-    handler->timeout.tv_nsec = (sec - trunc(sec))*1e9;
-
+    handler->timeout.tv_nsec = (sec - (long)(sec))*1e9;
 }
 
 static void wait_receive(struct handler *handler)
