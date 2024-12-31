@@ -3,11 +3,13 @@
 
 #include <libco.h>
 #include <openssl/ssl.h>
+#include <time.h>
 
 #include "rb-tree.h"
 #include "da.h"
 
 #define Map(k, v) RBTree /* Purely documentation macro */
+#define Set(t) RBTree /* Purely documentation macro */
 
 struct polls {
     struct pollfd *items;
@@ -23,9 +25,11 @@ struct handlers {
 
 struct connections {
     int halt_server;
+    int timeout;
     struct polls polls;
     struct handlers handlers_to_remove;
-    Map(fd, struct handler) handlers;
+    Map(struct timespec, struct handler*) timed;
+    Map(int fd, struct handler) handlers;
     SSL_CTX *ctx;
 };
 
@@ -46,6 +50,7 @@ struct handler {
     int fd;
     struct connections *cons;
     struct pollfd *pfd;
+    struct timespec timeout;
     union {
         void (*routine)(struct handler *hnd);
         struct task task;

@@ -17,6 +17,6 @@ void *rbtree_insert(RBTree, void *);
 int rbtree_delete(RBTree, void *);
 void *rbtree_get(RBTree, void *);
 void rbtree_destroy(RBTree);
-void rbtree_traverse(RBTree, void *data, void (*traverser)(void *, void *data));
+void rbtree_traverse(RBTree, void *data, int (*traverser)(void *, void *data));
 
 #endif

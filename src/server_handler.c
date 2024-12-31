@@ -1,3 +1,5 @@
+#define _POSIX_C_SOURCE 200112
+
 #include "server_handler.h"
 
 #include <stdio.h>
@@ -9,6 +11,7 @@
 
 #include <sys/socket.h>
 #include <arpa/inet.h>
+#include <math.h>
 
 #include "connection.h"
 
@@ -45,6 +48,14 @@ int cmp_handler(void *h1, void *h2)
     return ((struct handler*)h1)->fd - ((struct handler*)h2)->fd;
 }
 
+int cmp_thandler(void *h1, void *h2)
+{
+    struct timespec ts1 = (*(struct handler**)h1)->timeout;
+    struct timespec ts2 = (*(struct handler**)h2)->timeout;
+    if (ts1.tv_sec == ts2.tv_sec) return ts1.tv_sec - ts2.tv_sec;
+    return ts1.tv_nsec - ts2.tv_nsec;
+}
+
 struct pollfd *cons_add_fd(struct connections *c, int fd, int events)
 {
     struct pollfd pfd = {0};
@@ -69,12 +80,13 @@ void add_handler(struct connections *c, struct handler hlr, int events)
     }
 }
 
-void del_handler(Map(int, struct handler) handlers, struct handler *hnd)
+void del_handler(struct connections *cons, struct handler *hnd)
 {
     if (hnd->type == HT_TASK) {
         co_delete(hnd->as.task.exec_ctx);
     }
-    rbtree_delete(handlers, hnd);
+    rbtree_delete(cons->timed, &hnd);
+    rbtree_delete(cons->handlers, hnd);
 }
 
 void polls_remove_fd(struct polls *polls, int fd)
@@ -155,6 +167,7 @@ void invoke_handler(struct handler *hnd)
         hnd->as.routine(hnd);
         break;
     case HT_TASK:
+        rbtree_delete(hnd->cons->timed, &hnd);
         co_switch(hnd->as.task.exec_ctx);
         break;
     default:
@@ -169,19 +182,47 @@ void purge_fds(struct connections *cs)
     for (i = 0; i < cs->handlers_to_remove.count; ++i) {
         struct handler *hnd = cs->handlers_to_remove.items[i];
         polls_remove_fd(&cs->polls, hnd->fd);
-        del_handler(cs->handlers, hnd);
+        del_handler(cs, hnd);
     }
     cs->handlers_to_remove.count = 0;
+}
+
+int get_timed(void *handler, void *data)
+{
+    *(void**)data = *(void**)handler;
+    return 0;
+}
+
+int timespec_diff_ms(struct timespec *ts)
+{
+    struct timespec now;
+    double now_s, ts_s;
+    if (ts->tv_sec == 0 && ts->tv_nsec == 0) return -1;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    now_s = now.tv_sec + now.tv_nsec/1e9;
+    ts_s = ts->tv_sec + ts->tv_nsec/1e9;
+    return (ts_s - now_s)*1000;
 }
 
 void poll_fds(struct connections *cs)
 {
     size_t i, k;
-    int n = poll(cs->polls.items, cs->polls.count, -1);
-    if (n < 0) {
-        fprintf(stderr, "ERROR: poll failed\n");
-        assert(0 && "unexpected");
+    struct handler *least_yielded = NULL;
+    int n;
+    rbtree_traverse(cs->timed, &least_yielded, get_timed);
+    n = poll(cs->polls.items, cs->polls.count,
+             least_yielded
+             ? timespec_diff_ms(&least_yielded->timeout)
+             : -1);
+
+    assert(n >= 0 && "poll failed unexpectedly");
+
+    if (n == 0) {
+        remove_handler(least_yielded);
+        purge_fds(cs);
+        return;
     }
+
     printf("\r");
     for (i = 0, k = 0; i < cs->polls.count && k < (size_t)n; ++i) {
         struct pollfd *cpfd = &cs->polls.items[i];
@@ -194,7 +235,7 @@ void poll_fds(struct connections *cs)
     purge_fds(cs);
 }
 
-void print_connections(void *_c, void *_data)
+int print_connections(void *_c, void *_data)
 {
     struct handler *handler = _c;
     (void) _data;
@@ -202,6 +243,7 @@ void print_connections(void *_c, void *_data)
     printf("    Fd: %d\n", handler->fd);
     printf("    Type: %s\n", handler->type == HT_ROUTINE ? "routine" :
            handler->type == HT_TASK ? "task" : "uknown");
+    return 1;
 }
 
 void prompting(struct handler *hnd)
@@ -225,12 +267,13 @@ void prompting(struct handler *hnd)
     fflush(stdout);
 }
 
-void terminate_coroutines(void *_h, void *data)
+int terminate_coroutines(void *_h, void *data)
 {
     struct handler *h = _h;
     (void) data;
 
     remove_handler(h);
+    return 1;
 }
 
 int sh_listen_connections(server_handler sh, int port)
@@ -256,7 +299,9 @@ int sh_listen_connections(server_handler sh, int port)
     }
 
     sh->cons.handlers = rbtree_new(struct handler);
+    sh->cons.timed = rbtree_new(struct handler *);
     rbtree_set_compar(sh->cons.handlers, cmp_handler);
+    rbtree_set_compar(sh->cons.timed, cmp_thandler);
 
     add_handler(&sh->cons, function_handler(sh->sock, accept_connection), POLLIN);
     add_handler(&sh->cons, function_handler(0, prompting), POLLOUT);
@@ -266,6 +311,7 @@ int sh_listen_connections(server_handler sh, int port)
     rbtree_traverse(sh->cons.handlers, NULL, terminate_coroutines);
     purge_fds(&sh->cons);
 
+    rbtree_destroy(sh->cons.timed);
     rbtree_destroy(sh->cons.handlers);
     free(sh->cons.handlers_to_remove.items);
     free(sh->cons.polls.items);
@@ -277,4 +323,9 @@ void remove_handler(struct handler *h)
 {
     da_append(&h->cons->handlers_to_remove, h);
     close(h->fd);
+}
+
+void sh_set_timeout(server_handler sh, int timeout)
+{
+    sh->cons.timeout = timeout;
 }

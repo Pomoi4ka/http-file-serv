@@ -1,6 +1,7 @@
 #include "sv.h"
 
 #include <string.h>
+#include <ctype.h>
 
 sv sv_from_cstr(const char *cstr)
 {
@@ -17,6 +18,17 @@ int sv_starts_with(sv this, const char *cstr)
     if (this.count < n) return 0;
     for (i = 0; i < n; ++i) {
         if (cstr[i] != this.data[i]) return 0;
+    }
+
+    return 1;
+}
+
+int sv_starts_with_sv(sv this, sv that)
+{
+    size_t i;
+    if (this.count < that.count) return 0;
+    for (i = 0; i < that.count; ++i) {
+        if (that.data[i] != this.data[i]) return 0;
     }
 
     return 1;
@@ -39,4 +51,74 @@ sv sv_from_parts(const char *data, size_t count)
     this.data = data;
     this.count = count;
     return this;
+}
+
+int sv_find_cstr(sv this, const char *cstr)
+{
+    size_t clen = strlen(cstr), i = 0;
+    if (clen > this.count) return -1;
+
+    while (i < this.count && !sv_starts_with_sv(this, sv_from_parts(cstr, clen))) {
+        sv_chop(&this, 1);
+        i++;
+    }
+
+    return sv_starts_with_sv(this, sv_from_parts(cstr, clen)) ? (int) i : -1;
+}
+
+sv sv_chop(sv *this, size_t n)
+{
+    sv chopped;
+    if (n > this->count) n = this->count;
+
+    chopped.data = this->data;
+    chopped.count = n;
+    this->data += n;
+    this->count -= n;
+
+    return chopped;
+}
+
+sv sv_chop_by_cstr(sv *this, const char *cstr)
+{
+    int n = sv_find_cstr(*this, cstr);
+    return sv_chop(this, n == -1 ? (int) this->count : n);
+}
+
+sv sv_chop_by_delim(sv *this, int delim)
+{
+    size_t i = 0;
+
+    while (i < this->count && this->data[i] != delim) {
+        i++;
+    }
+
+    return sv_chop(this, i);
+}
+
+sv sv_trim_left(sv this)
+{
+    size_t i = 0;
+
+    while (i < this.count && isspace(this.data[i])) {
+        i++;
+    }
+
+    return sv_chop(&this, i), this;
+}
+
+sv sv_trim_right(sv this)
+{
+    long i = this.count - 1;
+
+    while (i >= 0 && isspace(this.data[i])) {
+        i--;
+    }
+
+    return sv_chop(&this, i + 1);
+}
+
+sv sv_trim(sv this)
+{
+    return sv_trim_right(sv_trim_left(this));
 }

@@ -1,3 +1,4 @@
+
 #include "rb-tree.h"
 #include <string.h>
 #include <stdlib.h>
@@ -312,14 +313,15 @@ void rbtree_destroy(RBTree T)
     T->dealloc(T->alloc_ctx, T, sizeof(*T));
 }
 
-static void nodeTraverse(RBNode *node, void *data, void (*traverser)(void *, void *data))
+static void nodeTraverse(RBNode *node, void *data, int (*traverser)(void *, void *data))
 {
+    if (node == NULL) return;
     if (node->child[0]) nodeTraverse(node->child[0], data, traverser);
-    traverser(NODE_ELEM(node), data);
+    if (!traverser(NODE_ELEM(node), data)) return;
     if (node->child[1]) nodeTraverse(node->child[1], data, traverser);
 }
 
-void rbtree_traverse(RBTree T, void *data, void (*traverser)(void *, void *data))
+void rbtree_traverse(RBTree T, void *data, int (*traverser)(void *, void *data))
 {
     if (T->root == NULL) return;
 

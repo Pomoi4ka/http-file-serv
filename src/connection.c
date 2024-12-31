@@ -1,7 +1,10 @@
+#define _POSIX_C_SOURCE 200112
 #include "connection.h"
 #include <assert.h>
 #include <stdio.h>
 #include <unistd.h>
+#include <time.h>
+#include <math.h>
 
 #include <sys/socket.h>
 #include <poll.h>
@@ -16,34 +19,59 @@ void http_connection(struct bufio *);
 static struct handler ***handler_ref;
 static cothread_t main;
 
+static void set_timeout(struct handler *handler)
+{
+    struct timespec ts;
+    double sec;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    sec = ts.tv_sec + ts.tv_nsec/1e9 + handler->cons->timeout/1000.f;
+
+    handler->timeout.tv_sec = sec;
+    handler->timeout.tv_nsec = (sec - trunc(sec))*1e9;
+
+    rbtree_insert(handler->cons->timed, &handler);
+}
+
 static void wait_receive(struct handler *handler)
 {
     handler->pfd->events = POLLIN;
+    set_timeout(handler);
     co_switch(handler->as.task.interup_ctx);
 }
 
 static void wait_hup(struct handler *handler)
 {
     handler->pfd->events = POLLHUP;
+    set_timeout(handler);
     co_switch(handler->as.task.interup_ctx);
 }
 
 static void wait_trans(struct handler *handler)
 {
     handler->pfd->events = POLLOUT;
+    set_timeout(handler);
     co_switch(handler->as.task.interup_ctx);
 }
 
 static int io_read(void *_handler, void *buf, int size)
 {
     struct handler *handler = _handler;
+    int n;
 
     wait_receive(handler);
     if (handler->as.task.ssl) {
-        return SSL_read(handler->as.task.ssl, buf, size);
+        n = SSL_read(handler->as.task.ssl, buf, size);
     } else {
-        return read(handler->fd, buf, size);
+        n = read(handler->fd, buf, size);
     }
+
+    if (n <= 0) {
+        remove_handler(handler);
+        co_switch(handler->as.task.interup_ctx);
+    }
+
+    return n;
 }
 
 static void io_write(void *_handler, const void *buf, int size)
