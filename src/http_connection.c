@@ -1,9 +1,11 @@
+#define _XOPEN_SOURCE 500
 #include "bufio.h"
 #include "sv.h"
 #include "da.h"
 
 #include <stdio.h>
 #include <string.h>
+#include <stdint.h>
 
 #include "handler.h"
 
@@ -26,6 +28,14 @@ struct http_request {
     size_t request_size;
     sv request_line;
     struct http_headers headers;
+};
+
+struct linux_dirent64 {
+    int64_t        d_ino;    /* 64-bit inode number */
+    int64_t        d_off;    /* Not an offset; see getdents() */
+    unsigned short d_reclen; /* Size of this dirent */
+    unsigned char  d_type;   /* File type */
+    char           d_name[256]; /* Filename (null-terminated) */
 };
 
 static int read_line(struct http_request *hr, struct bufio *bio)
@@ -146,6 +156,27 @@ static void begin_200(struct bufio *bio)
     send_cstr(bio, msg);
 }
 
+void send_dir(struct bufio *bio, struct file *f)
+{
+    char buf[512];
+    char print_buf[1024];
+    int n;
+    do {
+        int i;
+        char *dir;
+        n = hread_file(f, buf, sizeof(buf));
+        dir = buf;
+        for (i = 0; i < n;) {
+            struct linux_dirent64 *d = (struct linux_dirent64 *) dir;
+
+            snprintf(print_buf, sizeof print_buf, "%s\n", d->d_name);
+            send_cstr(bio, print_buf);
+            i += d->d_reclen;
+            dir += d->d_reclen;
+        }
+    } while (n);
+}
+
 static void get_method(struct handler *h, struct bufio *bio, sv request_path)
 {
     struct file *f;
@@ -162,7 +193,7 @@ static void get_method(struct handler *h, struct bufio *bio, sv request_path)
     begin_200(bio);
 
     if (his_dir(f)) {
-        send_cstr(bio, "directory handling is not implemented yet");
+        send_dir(bio, f);
     } else {
         send_cstr(bio, "file handling is not implemented yet");
     }

@@ -134,9 +134,7 @@ int cmp_voids(void *v1, void *v2)
 int free_handler_allocs(void *alloc, void *_data)
 {
     (void) _data;
-
     free(*(void**)alloc);
-
     return 1;
 }
 
@@ -289,11 +287,15 @@ void update_yielded(struct connections *cs)
     hls->count = 0;
 }
 
+void handle_files(struct connections *cs);
+
 void poll_fds(struct connections *cs)
 {
     size_t i, k;
     struct handler *least_yielded = NULL;
     int n, timeout;
+
+    handle_files(cs);
 
     rbtree_traverse(cs->tables[TABLE_CONS_TIMED].table,
                     &least_yielded, get_timed);

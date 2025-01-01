@@ -1,9 +1,12 @@
 #define _DEFAULT_SOURCE
+#define _GNU_SOURCE
 
 #include <sys/stat.h>
+#include <poll.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <dirent.h>
 
 #include "connection.h"
 
@@ -58,4 +61,40 @@ void hclose_file(struct file *file)
 
     table_delete(&file->hnd->as.task, TABLE_TASK_FILES, &file);
     table_delete(file->hnd->cons, TABLE_CONS_FILES, file);
+}
+
+int handle_file_func(void *f, void *data)
+{
+    struct file *file = f;
+    (void)data;
+
+    if (!file->data) return 1;
+
+    if (file->is_dir) {
+        file->size = getdents64(file->fd, file->data, file->size);
+    } else {
+        file->size = read(file->fd, file->data, file->size);
+    }
+    file->data = NULL;
+
+    if (file->hnd->pfd) file->hnd->pfd->events = 0;
+    file->hnd->pfd = NULL;
+    da_append(&file->hnd->cons->yield_buffers[file->hnd->cons->yield_buffer_index], file->hnd);
+
+    return 1;
+}
+
+void handle_files(struct connections *cs)
+{
+    /* TODO: make this a thread and don't forget to mutex cs
+       since handle_file_func would modify cs to en-yield tasks */
+    rbtree_traverse(cs->tables[TABLE_CONS_FILES].table, NULL, handle_file_func);
+}
+
+size_t hread_file(struct file *f, void *buf, size_t size)
+{
+    f->data = buf;
+    f->size = size;
+    co_switch(f->hnd->as.task.interup_ctx);
+    return f->size;
 }
