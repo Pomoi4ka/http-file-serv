@@ -51,7 +51,7 @@ int cmp_thandler(void *h1, void *h2)
 {
     struct timespec ts1 = (*(struct handler**)h1)->timeout;
     struct timespec ts2 = (*(struct handler**)h2)->timeout;
-    if (ts1.tv_sec == ts2.tv_sec) return ts1.tv_sec - ts2.tv_sec;
+    if (ts1.tv_sec != ts2.tv_sec) return ts1.tv_sec - ts2.tv_sec;
     return ts1.tv_nsec - ts2.tv_nsec;
 }
 
