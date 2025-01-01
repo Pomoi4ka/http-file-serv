@@ -39,11 +39,12 @@ void *hmalloc(struct handler *handler, size_t size)
 void *hrealloc(struct handler *handler, void *old, size_t new_size)
 {
     void *new;
+    long oldp = (long) old;
     if (old == NULL) return hmalloc(handler, new_size);
 
-    hrelease(handler, old);
     new = realloc(old, new_size);
     if (new == old) return new;
+    hrelease(handler, (void*)oldp);
     hbind(handler, new);
     return new;
 }
