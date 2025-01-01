@@ -67,7 +67,7 @@ struct pollfd *cons_add_fd(struct connections *c, int fd, int events)
 
 void add_handler(struct connections *c, struct handler hlr, int events)
 {
-    struct handler *hp = rbtree_insert(c->handlers, &hlr);
+    struct handler *hp = table_insert(c, TABLE_CONS_HANDLERS, &hlr);
     if (hp == NULL) {
         assert(0 && "handler for fd is already in the table");
     }
@@ -84,8 +84,9 @@ void del_handler(struct connections *cons, struct handler *hnd)
     if (hnd->type == HT_TASK) {
         co_delete(hnd->as.task.exec_ctx);
     }
-    rbtree_delete(cons->timed, &hnd);
-    rbtree_delete(cons->handlers, hnd);
+
+    table_delete(cons, TABLE_CONS_TIMED, &hnd);
+    table_delete(cons, TABLE_CONS_HANDLERS, hnd);
 }
 
 void polls_remove_fd(struct polls *polls, int fd)
@@ -105,7 +106,7 @@ struct handler *get_handler(struct connections *c, struct pollfd *pfd)
     struct handler *r, h = {0};
     h.fd = pfd->fd;
 
-    r = rbtree_get(c->handlers, &h);
+    r = table_get(c, TABLE_CONS_HANDLERS, &h);
     r->pfd = pfd;
     return r;
 }
@@ -124,6 +125,65 @@ int cmp_voids(void *v1, void *v2)
     return (long)*(void**)v1 - (long)*(void**)v2;
 }
 
+int free_handler_allocs(void *alloc, void *_data)
+{
+    (void) _data;
+
+    free(*(void**)alloc);
+
+    return 1;
+}
+
+int client_close_files(void *_f, void *data)
+{
+    struct file *f = _f;
+    struct handler *h = data;
+    (void) data;
+
+    close(f->fd);
+    table_delete(h->cons, TABLE_CONS_FILES, f);
+    return 1;
+}
+
+void initialize_task_tables(struct table (*tables)[COUNT_TASK_TABLES])
+{
+    size_t i;
+
+    /* The order should be same as enum table_type */
+    static const size_t etable_sizes[COUNT_TASK_TABLES] = {
+        sizeof (void *),
+        sizeof (void *)
+    };
+
+    /* The order should be same as enum table_type */
+    static int (*const table_cmps[COUNT_TASK_TABLES])(void *, void *) = {
+        cmp_voids,
+        cmp_voids
+    };
+
+    /* The order should be same as enum table_type */
+    static int (*const table_destrs[COUNT_TASK_TABLES])(void *, void *) = {
+        free_handler_allocs,
+        client_close_files
+    };
+
+    for (i = 0; i < COUNT_TASK_TABLES; ++i) {
+        (*tables)[i].table = rbtree_new__(etable_sizes[i]);
+        rbtree_set_compar((*tables)[i].table, table_cmps[i]);
+        (*tables)[i].destr = table_destrs[i];
+    }
+}
+
+void destruct_task_tables(struct handler *h)
+{
+    size_t i = 0;
+    for (i = 0; i < COUNT_TASK_TABLES; ++i) {
+        struct table *t = &h->as.task.tables[i];
+        rbtree_traverse(t->table, h, t->destr);
+        rbtree_destroy(t->table);
+    }
+}
+
 struct handler client_handler(int fd)
 {
     struct handler hnd = {0};
@@ -131,8 +191,9 @@ struct handler client_handler(int fd)
     hnd.fd = fd;
     hnd.as.task.interup_ctx = co_active();
     hnd.as.task.exec_ctx = connection_task_new(&hnd.as.task.handler);
-    hnd.as.task.allocs = rbtree_new(void*);
-    rbtree_set_compar(hnd.as.task.allocs, cmp_voids);
+
+    initialize_task_tables(&hnd.as.task.tables);
+
     return hnd;
 }
 
@@ -173,7 +234,7 @@ void invoke_handler(struct handler *hnd)
         hnd->as.routine(hnd);
         break;
     case HT_TASK:
-        rbtree_delete(hnd->cons->timed, &hnd);
+        table_delete(hnd->cons, TABLE_CONS_TIMED, &hnd);
         co_switch(hnd->as.task.exec_ctx);
         break;
     default:
@@ -217,7 +278,8 @@ void poll_fds(struct connections *cs)
     size_t i, k;
     struct handler *least_yielded = NULL;
     int n;
-    rbtree_traverse(cs->timed, &least_yielded, get_timed);
+    rbtree_traverse(cs->tables[TABLE_CONS_TIMED].table,
+                    &least_yielded, get_timed);
     n = poll(cs->polls.items, cs->polls.count,
              least_yielded
              ? timespec_diff_ms(&least_yielded->timeout)
@@ -263,7 +325,7 @@ void prompting(struct handler *hnd)
     } else scanf("%s", command);
 
     if (strcmp(command, "connections") == 0) {
-        rbtree_traverse(hnd->cons->handlers, NULL, print_connections);
+        rbtree_traverse(hnd->cons->tables[TABLE_CONS_HANDLERS].table, NULL, print_connections);
     } else if (strcmp(command, "halt") == 0) {
         hnd->cons->halt_server = 1;
     } else {
@@ -282,6 +344,54 @@ int terminate_coroutines(void *_h, void *data)
 
     remove_handler(h);
     return 1;
+}
+
+int cmp_file(void *f1, void *f2)
+{
+    return ((struct file*)f1)->fd - ((struct file*)f2)->fd;
+}
+
+void initialize_tables(struct table (*tables)[COUNT_CONS_TABLE])
+{
+    size_t i;
+
+    /* The order should be same as enum table_type */
+    static const size_t etable_sizes[COUNT_CONS_TABLE] = {
+        sizeof(struct handler),
+        sizeof(struct file),
+        sizeof(struct handler *)
+    };
+
+    /* The order should be same as enum table_type */
+    static int (*const table_cmps[COUNT_CONS_TABLE])(void *, void *) = {
+        cmp_handler,
+        cmp_file,
+        cmp_thandler
+    };
+
+    /* The order should be same as enum table_type */
+    static int (*const tables_destr[COUNT_CONS_TABLE])(void *, void *) = {
+        terminate_coroutines,
+        NULL,
+        NULL
+    };
+
+    for (i = 0; i < COUNT_CONS_TABLE; ++i) {
+        (*tables)[i].table = rbtree_new__(etable_sizes[i]);
+        (*tables)[i].destr = tables_destr[i];
+        rbtree_set_compar((*tables)[i].table, table_cmps[i]);
+    }
+}
+
+void destruct_tables(struct table (*tables)[COUNT_CONS_TABLE])
+{
+    size_t i;
+    for (i = 0; i < COUNT_CONS_TABLE; ++i) {
+        if ((*tables)[i].destr) {
+            rbtree_traverse((*tables)[i].table, NULL, (*tables)[i].destr);
+        }
+        rbtree_destroy((*tables)[i].table);
+    }
 }
 
 int sh_listen_connections(server_handler sh, int port)
@@ -306,34 +416,21 @@ int sh_listen_connections(server_handler sh, int port)
         return -1;
     }
 
-    sh->cons.handlers = rbtree_new(struct handler);
-    sh->cons.timed = rbtree_new(struct handler *);
-    rbtree_set_compar(sh->cons.handlers, cmp_handler);
-    rbtree_set_compar(sh->cons.timed, cmp_thandler);
+    initialize_tables(&sh->cons.tables);
 
     add_handler(&sh->cons, function_handler(sh->sock, accept_connection), POLLIN);
     add_handler(&sh->cons, function_handler(0, prompting), POLLOUT);
     while (!sh->cons.halt_server) {
         poll_fds(&sh->cons);
     }
-    rbtree_traverse(sh->cons.handlers, NULL, terminate_coroutines);
     purge_fds(&sh->cons);
 
-    rbtree_destroy(sh->cons.timed);
-    rbtree_destroy(sh->cons.handlers);
+    destruct_tables(&sh->cons.tables);
+
     free(sh->cons.handlers_to_remove.items);
     free(sh->cons.polls.items);
 
     return 0;
-}
-
-int free_handler_allocs(void *alloc, void *_data)
-{
-    (void) _data;
-
-    free(*(void**)alloc);
-
-    return 1;
 }
 
 void remove_handler(struct handler *h)
@@ -341,11 +438,18 @@ void remove_handler(struct handler *h)
     da_append(&h->cons->handlers_to_remove, h);
     close(h->fd);
     if (h->type != HT_TASK) return;
-    rbtree_traverse(h->as.task.allocs, NULL, free_handler_allocs);
-    rbtree_destroy(h->as.task.allocs);
+
+    destruct_task_tables(h);
 }
 
 void sh_set_timeout(server_handler sh, int timeout)
 {
     sh->cons.timeout = timeout;
 }
+
+/* TODO: file io should be done in the separate thread to minimize
+   blocking situations */
+/* struct handler *hopen_file(struct handler *h, sv path, int mode) */
+/* { */
+/*     return NULL; */
+/* } */

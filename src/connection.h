@@ -8,6 +8,8 @@
 #include "rb-tree.h"
 #include "da.h"
 
+#include "handler.h"
+
 #define Map(k, v) RBTree /* Purely documentation macro */
 #define Set(t) RBTree /* Purely documentation macro */
 
@@ -23,13 +25,40 @@ struct handlers {
     size_t capacity;
 };
 
+struct file {
+    struct handler *hnd;
+    int fd;
+    void *data;
+    size_t size;
+};
+
+enum table_type {
+    TABLE_TASK_ALLOCS = 0, /* set<void*> */
+    TABLE_TASK_FILES,      /* set<struct file *> */
+    COUNT_TASK_TABLES,
+
+    TABLE_CONS_HANDLERS = 0, /* map<int fd, struct handler> */
+    TABLE_CONS_FILES,        /* map<int fd, struct file> */
+    TABLE_CONS_TIMED,        /* map<struct timespec, struct handler *> */
+    COUNT_CONS_TABLE
+};
+
+struct table {
+    RBTree table;
+    int (*destr)(void *, void *);
+};
+
+#define table_set_cmp(c, _table, cmp) rbtree_set_compar((c)->tables[_table].table, cmp)
+#define table_get(c, _table, key) rbtree_get((c)->tables[_table].table, key)
+#define table_insert(c, _table, key) rbtree_insert((c)->tables[_table].table, key)
+#define table_delete(c, _table, key) rbtree_delete((c)->tables[_table].table, key)
+
 struct connections {
     int halt_server;
     int timeout;
     struct polls polls;
     struct handlers handlers_to_remove;
-    Map(struct timespec, struct handler*) timed;
-    Map(int fd, struct handler) handlers;
+    struct table tables[COUNT_CONS_TABLE];
     SSL_CTX *ctx;
 };
 
@@ -43,12 +72,12 @@ struct task {
     cothread_t exec_ctx;
     cothread_t interup_ctx;
     SSL *ssl;
-    Set(void*) allocs;
+    struct table tables[COUNT_TASK_TABLES];
 };
 
 struct handler {
-    enum handler_type type;
     int fd;
+    enum handler_type type;
     struct connections *cons;
     struct pollfd *pfd;
     struct timespec timeout;

@@ -21,12 +21,12 @@ static cothread_t main;
 
 static void hbind(struct handler *handler, void *ptr)
 {
-    rbtree_insert(handler->as.task.allocs, &ptr);
+    table_insert(&handler->as.task, TABLE_TASK_ALLOCS, &ptr);
 }
 
 static void hrelease(struct handler *handler, void *ptr)
 {
-    rbtree_delete(handler->as.task.allocs, &ptr);
+    table_delete(&handler->as.task, TABLE_TASK_ALLOCS, &ptr);
 }
 
 void *hmalloc(struct handler *handler, size_t size)
@@ -80,7 +80,7 @@ static void interrupt(struct handler *handler)
 {
     if (handler->timeout.tv_sec != 0 &&
         handler->timeout.tv_nsec != 0) {
-        rbtree_insert(handler->cons->timed, &handler);
+        table_insert(handler->cons, TABLE_CONS_TIMED, &handler);
     }
     co_switch(handler->as.task.interup_ctx);
 }

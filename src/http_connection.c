@@ -131,7 +131,7 @@ static void begin_200(struct bufio *bio)
     send_cstr(bio, msg);
 }
 
-static void get_method(struct bufio *bio, sv request_path)
+static void get_method(struct handler *h, struct bufio *bio, sv request_path)
 {
     if (!sv_starts_with(request_path, "/tree/")) {
         throw_403(bio);
@@ -139,6 +139,8 @@ static void get_method(struct bufio *bio, sv request_path)
     }
 
     begin_200(bio);
+
+    /* hopen_file(h, sv_strip_prefix(request_path, "/tree/"), HF_READ); */
 
     send_cstr(bio, "file handling is not implemented yet");
 }
@@ -155,7 +157,7 @@ void http_connection(struct handler *h, struct bufio *bio)
                        &method, &requested_path, &query);
 
     if (sv_eq_cstr(method, "GET")) {
-        get_method(bio, requested_path);
+        get_method(h, bio, requested_path);
         return;
     }
 

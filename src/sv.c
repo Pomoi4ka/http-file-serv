@@ -132,3 +132,11 @@ int sv_eq_cstr(sv this, const char *cstr)
 
     return *cstr == 0 && i == this.count;
 }
+
+sv sv_strip_prefix(sv this, const char *prefix)
+{
+    if (!sv_starts_with(this, prefix)) return this;
+
+    sv_chop(&this, strlen(prefix));
+    return this;
+}

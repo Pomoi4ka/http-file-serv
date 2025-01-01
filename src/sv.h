@@ -24,5 +24,6 @@ sv sv_chop_by_delim(sv *, int delim);
 sv sv_trim_left(sv);
 sv sv_trim_right(sv);
 sv sv_trim(sv);
+sv sv_strip_prefix(sv, const char *);
 
 #endif
