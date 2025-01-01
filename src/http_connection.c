@@ -154,7 +154,6 @@ static void get_method(struct handler *h, struct bufio *bio, sv request_path)
         return;
     }
 
-
     f = hopen_file(h, sv_strip_prefix(request_path, "/tree/"), HF_READ);
     if (f == HFE_NOTEXISTS) {
         throw_404(bio);
@@ -162,8 +161,12 @@ static void get_method(struct handler *h, struct bufio *bio, sv request_path)
     }
     begin_200(bio);
 
-    printf("File %d\n", (void*) f);
-    send_cstr(bio, "file handling is not implemented yet");
+    if (his_dir(f)) {
+        send_cstr(bio, "directory handling is not implemented yet");
+    } else {
+        send_cstr(bio, "file handling is not implemented yet");
+    }
+    hclose_file(f);
 }
 
 void http_connection(struct handler *h, struct bufio *bio)

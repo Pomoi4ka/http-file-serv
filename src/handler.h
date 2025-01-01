@@ -23,5 +23,7 @@ void hfree(struct handler *handler, void *ptr);
 void *hrealloc(struct handler *handler, void *old, size_t new_size);
 void set_timeout(struct handler *handler, int msec);
 void yield(struct handler *);
+int his_dir(struct file *);
+void hclose_file(struct file *);
 
 #endif

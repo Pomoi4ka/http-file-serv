@@ -28,6 +28,7 @@ struct handlers {
 struct file {
     struct handler *hnd;
     int fd;
+    int is_dir;
     void *data;
     size_t size;
 };

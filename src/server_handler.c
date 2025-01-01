@@ -8,8 +8,6 @@
 #include <errno.h>
 #include <poll.h>
 #include <unistd.h>
-#include <fcntl.h>
-#include <errno.h>
 
 #include <sys/socket.h>
 #include <arpa/inet.h>
@@ -145,11 +143,9 @@ int free_handler_allocs(void *alloc, void *_data)
 int client_close_files(void *_f, void *data)
 {
     struct file *f = *(struct file**)_f;
-    struct handler *h = data;
     (void) data;
 
-    close(f->fd);
-    table_delete(h->cons, TABLE_CONS_FILES, f);
+    hclose_file(f);
     return 1;
 }
 
@@ -479,36 +475,4 @@ void remove_handler(struct handler *h)
 void sh_set_timeout(server_handler sh, int timeout)
 {
     sh->cons.timeout = timeout;
-}
-
-/* TODO: file io should be done in the separate thread to minimize
-   blocking situations */
-struct file *hopen_file(struct handler *h, sv path, int mode)
-{
-    char buf[512];
-    int fls = O_RDONLY;
-    struct file f = {0}, *cf;
-    f.hnd = h;
-    if (sizeof buf <= path.count) return HFE_PATH_TOO_LONG;
-    memcpy(buf, path.data, path.count);
-    buf[path.count] = 0;
-
-    if (mode == HF_WRITE) {
-        fls = O_WRONLY;
-    }
-
-    f.fd = open(buf, fls);
-    if (f.fd < 0) {
-        switch (errno) {
-        case EACCES: return HFE_NOACCESS;
-        case ENOENT: return HFE_NOTEXISTS;
-
-        default: return HFE_GENERAL_ERROR;
-        }
-    }
-
-    cf = table_insert(h->cons, TABLE_CONS_FILES, &f);
-    table_insert(&h->as.task, TABLE_TASK_FILES, &cf);
-
-    return cf;
 }
