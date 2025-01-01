@@ -13,42 +13,57 @@
 
 #define STACK_SIZE 65536
 
-void http_connection(struct bufio *);
+void http_connection(struct handler *, struct bufio *);
 
 static struct handler ***handler_ref;
 static cothread_t main;
 
-void set_timeout(struct handler *handler)
+void set_timeout(struct handler *handler, int msec)
 {
     struct timespec ts;
     double sec;
 
+    if (msec == -2) {
+        memset(&handler->timeout, 0, sizeof(handler->timeout));
+        return;
+    }
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    sec = ts.tv_sec + ts.tv_nsec/1e9 + handler->cons->timeout/1000.f;
+
+    if (msec == -1) {
+        sec = ts.tv_sec + ts.tv_nsec/1e9 + handler->cons->timeout/1000.f;
+    } else {
+        sec = ts.tv_sec + ts.tv_nsec/1e9 + msec/1000.f;
+    }
 
     handler->timeout.tv_sec = sec;
     handler->timeout.tv_nsec = (sec - (long)(sec))*1e9;
 }
 
+static void interrupt(struct handler *handler)
+{
+    if (handler->timeout.tv_sec != 0 &&
+        handler->timeout.tv_nsec != 0) {
+        rbtree_insert(handler->cons->timed, &handler);
+    }
+    co_switch(handler->as.task.interup_ctx);
+}
+
 static void wait_receive(struct handler *handler)
 {
     handler->pfd->events = POLLIN;
-    rbtree_insert(handler->cons->timed, &handler);
-    co_switch(handler->as.task.interup_ctx);
+    interrupt(handler);
 }
 
 static void wait_hup(struct handler *handler)
 {
     handler->pfd->events = POLLHUP;
-    rbtree_insert(handler->cons->timed, &handler);
-    co_switch(handler->as.task.interup_ctx);
+    interrupt(handler);
 }
 
 static void wait_trans(struct handler *handler)
 {
     handler->pfd->events = POLLOUT;
-    rbtree_insert(handler->cons->timed, &handler);
-    co_switch(handler->as.task.interup_ctx);
+    interrupt(handler);
 }
 
 static int io_read(void *_handler, void *buf, int size)
@@ -65,7 +80,7 @@ static int io_read(void *_handler, void *buf, int size)
 
     if (n <= 0) {
         remove_handler(handler);
-        co_switch(handler->as.task.interup_ctx);
+        interrupt(handler);
     }
 
     return n;
@@ -108,7 +123,7 @@ static void socket_connection(struct handler *handler)
 
     bio_init(&bio, handler, io_read, io_write);
 
-    http_connection(&bio);
+    http_connection(handler, &bio);
 
     shutdown(handler->fd, SHUT_RDWR);
     wait_hup(handler);

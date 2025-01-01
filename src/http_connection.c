@@ -6,6 +6,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#define NO_TIMEOUT -2
+#define DEFAULT_TIMEOUT -1
+
+struct handler;
+
 struct http_header {
     sv header;
     sv value;
@@ -24,22 +29,44 @@ struct http_request {
     struct http_headers headers;
 };
 
-void set_timeout(void *handler);
+void set_timeout(void *handler, int);
 
-static int parse_http_request(struct http_request *hr)
+static int read_line(struct http_request *hr, struct bufio *bio)
 {
-    sv request = sv_from_parts(hr->request_data, hr->request_size);
-    const char line_end[] = "\r\n";
-    const size_t line_end_len = sizeof(line_end) - 1;
-    hr->request_line = sv_chop_by_cstr(&request, line_end);
+    int n;
+    int avail = sizeof hr->request_data - hr->request_size;
+    n = bio_read_until(bio, hr->request_data + hr->request_size, "\n", avail);
+    if (n < 0) return -1;
+    hr->request_size += n;
+    return 0;
+}
+
+static int parse_http_request(struct http_request *hr, struct bufio *bio)
+{
+    sv request;
+    char line_end = '\n';
+    int line_end_len = sizeof line_end;
+
+    if (read_line(hr, bio) < 0) return -1;
+    request = sv_from_parts(hr->request_data, hr->request_size);
+
+    hr->request_line = sv_chop_by_delim(&request, line_end);
     sv_chop(&request, line_end_len);
+
     for (;;) {
         struct http_header hdr;
-        sv header = sv_chop_by_cstr(&request, line_end);
+        sv header;
+        if (read_line(hr, bio) < 0) return -1;
+        request.count = hr->request_size;
+
+        header = sv_chop_by_delim(&request, line_end);
         sv_chop(&request, line_end_len);
+
         if (header.count == 0) break;
+
         hdr.header = sv_trim(sv_chop_by_delim(&header, ':'));
         sv_chop(&header, 1);
+
         hdr.value = sv_trim(header);
         da_append(&hr->headers, hdr);
     }
@@ -47,17 +74,12 @@ static int parse_http_request(struct http_request *hr)
     return 1;
 }
 
-void http_connection(struct bufio *bio)
+void http_connection(struct handler *handler, struct bufio *bio)
 {
     struct http_request request = {0};
-    int n;
 
-    set_timeout(bio->handler);
-    n = bio_read_until(bio, request.request_data, "\r\n\r\n", sizeof request.request_data);
-    if (n < 0) return;
-    request.request_size = n;
-
-    parse_http_request(&request);
+    set_timeout(handler, DEFAULT_TIMEOUT);
+    if (parse_http_request(&request, bio) < 0) return;
 
     free(request.headers.items);
 }

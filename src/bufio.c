@@ -78,10 +78,9 @@ int bio_read_until(struct bufio *bio, void *_buf,
     char *buf = _buf;
     size_t size = 0, pat_len = strlen(pattern);
 
-    do {
-        bio_read(bio, &buf[size], 1);
-    } while (++size < limit &&
-             !buf_ends_with(buf, size, pattern, pat_len));
+    while (size < limit && !buf_ends_with(buf, size, pattern, pat_len)) {
+        bio_read(bio, &buf[size++], 1);
+    }
 
     if (size < limit) return size;
     return -1;
