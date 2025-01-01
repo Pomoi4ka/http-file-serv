@@ -4,12 +4,11 @@
 
 #include <string.h>
 #include <stdio.h>
-#include <stdlib.h>
 
-#define NO_TIMEOUT -2
-#define DEFAULT_TIMEOUT -1
+#include "handler.h"
 
-struct handler;
+#undef DA_REALLOC
+#define DA_REALLOC(p, new_size) hrealloc(h, p, new_size)
 
 struct http_header {
     sv header;
@@ -29,8 +28,6 @@ struct http_request {
     struct http_headers headers;
 };
 
-void set_timeout(void *handler, int);
-
 static int read_line(struct http_request *hr, struct bufio *bio)
 {
     int n;
@@ -41,7 +38,7 @@ static int read_line(struct http_request *hr, struct bufio *bio)
     return 0;
 }
 
-static int parse_http_request(struct http_request *hr, struct bufio *bio)
+static int parse_http_request(struct handler *h, struct http_request *hr, struct bufio *bio)
 {
     sv request;
     char line_end = '\n';
@@ -79,7 +76,5 @@ void http_connection(struct handler *handler, struct bufio *bio)
     struct http_request request = {0};
 
     set_timeout(handler, DEFAULT_TIMEOUT);
-    if (parse_http_request(&request, bio) < 0) return;
-
-    free(request.headers.items);
+    if (parse_http_request(handler, &request, bio) < 0) return;
 }

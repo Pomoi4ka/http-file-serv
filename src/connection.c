@@ -10,6 +10,7 @@
 
 #include "bufio.h"
 #include "sv.h"
+#include "rb-tree.h"
 
 #define STACK_SIZE 65536
 
@@ -17,6 +18,41 @@ void http_connection(struct handler *, struct bufio *);
 
 static struct handler ***handler_ref;
 static cothread_t main;
+
+static void hbind(struct handler *handler, void *ptr)
+{
+    rbtree_insert(handler->as.task.allocs, &ptr);
+}
+
+static void hrelease(struct handler *handler, void *ptr)
+{
+    rbtree_delete(handler->as.task.allocs, &ptr);
+}
+
+void *hmalloc(struct handler *handler, size_t size)
+{
+    void *ptr = malloc(size);
+    hbind(handler, ptr);
+    return ptr;
+}
+
+void *hrealloc(struct handler *handler, void *old, size_t new_size)
+{
+    void *new;
+    if (old == NULL) return hmalloc(handler, new_size);
+
+    hrelease(handler, old);
+    new = realloc(old, new_size);
+    if (new == old) return new;
+    hbind(handler, new);
+    return new;
+}
+
+void hfree(struct handler *handler, void *ptr)
+{
+    hrelease(handler, ptr);
+    free(ptr);
+}
 
 void set_timeout(struct handler *handler, int msec)
 {

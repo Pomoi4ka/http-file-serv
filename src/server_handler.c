@@ -119,6 +119,11 @@ struct handler function_handler(int fd, void (*routine)(struct handler *hnd))
     return hnlr;
 }
 
+int cmp_voids(void *v1, void *v2)
+{
+    return (long)*(void**)v1 - (long)*(void**)v2;
+}
+
 struct handler client_handler(int fd)
 {
     struct handler hnd = {0};
@@ -126,6 +131,8 @@ struct handler client_handler(int fd)
     hnd.fd = fd;
     hnd.as.task.interup_ctx = co_active();
     hnd.as.task.exec_ctx = connection_task_new(&hnd.as.task.handler);
+    hnd.as.task.allocs = rbtree_new(void*);
+    rbtree_set_compar(hnd.as.task.allocs, cmp_voids);
     return hnd;
 }
 
@@ -320,10 +327,22 @@ int sh_listen_connections(server_handler sh, int port)
     return 0;
 }
 
+int free_handler_allocs(void *alloc, void *_data)
+{
+    (void) _data;
+
+    free(*(void**)alloc);
+
+    return 1;
+}
+
 void remove_handler(struct handler *h)
 {
     da_append(&h->cons->handlers_to_remove, h);
     close(h->fd);
+    if (h->type != HT_TASK) return;
+    rbtree_traverse(h->as.task.allocs, NULL, free_handler_allocs);
+    rbtree_destroy(h->as.task.allocs);
 }
 
 void sh_set_timeout(server_handler sh, int timeout)

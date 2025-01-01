@@ -43,6 +43,7 @@ struct task {
     cothread_t exec_ctx;
     cothread_t interup_ctx;
     SSL *ssl;
+    Set(void*) allocs;
 };
 
 struct handler {
