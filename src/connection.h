@@ -56,8 +56,10 @@ struct table {
 struct connections {
     int halt_server;
     int timeout;
+    int yield_buffer_index;
     struct polls polls;
     struct handlers handlers_to_remove;
+    struct handlers yield_buffers[2];
     struct table tables[COUNT_CONS_TABLE];
     SSL_CTX *ctx;
 };

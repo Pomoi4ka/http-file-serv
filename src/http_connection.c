@@ -106,6 +106,21 @@ static void throw_400(struct bufio *bio)
     send_cstr(bio, msg);
 }
 
+static void throw_404(struct bufio *bio)
+{
+    const char *msg =
+        "HTTP/1.1 404 Not Found\r\n"
+        "Content-Type: text/html\r\n"
+        "Connection: close\r\n"
+        "\r\n"
+        "<html>"
+        "<head><title>Not Found</title></head>"
+        "<body><h1>Not Found</h1></body>"
+        "</html>";
+
+    send_cstr(bio, msg);
+}
+
 static void throw_403(struct bufio *bio)
 {
     const char *msg =
@@ -133,15 +148,21 @@ static void begin_200(struct bufio *bio)
 
 static void get_method(struct handler *h, struct bufio *bio, sv request_path)
 {
+    struct file *f;
     if (!sv_starts_with(request_path, "/tree/")) {
         throw_403(bio);
         return;
     }
 
+
+    f = hopen_file(h, sv_strip_prefix(request_path, "/tree/"), HF_READ);
+    if (f == HFE_NOTEXISTS) {
+        throw_404(bio);
+        return;
+    }
     begin_200(bio);
 
-    /* hopen_file(h, sv_strip_prefix(request_path, "/tree/"), HF_READ); */
-
+    printf("File %d\n", (void*) f);
     send_cstr(bio, "file handling is not implemented yet");
 }
 

@@ -76,6 +76,14 @@ void set_timeout(struct handler *handler, int msec)
     handler->timeout.tv_nsec = (sec - (long)(sec))*1e9;
 }
 
+void yield(struct handler *handler)
+{
+    if (handler->pfd) handler->pfd->events = 0;
+    handler->pfd = NULL;
+    da_append(&handler->cons->yield_buffers[handler->cons->yield_buffer_index], handler);
+    co_switch(handler->as.task.interup_ctx);
+}
+
 static void interrupt(struct handler *handler)
 {
     if (handler->timeout.tv_sec != 0 &&
@@ -85,21 +93,31 @@ static void interrupt(struct handler *handler)
     co_switch(handler->as.task.interup_ctx);
 }
 
+struct pollfd *polls_find_fd(struct polls *polls, int fd);
+
+static void set_poll(struct handler *handler, int events)
+{
+    if (!handler->pfd) {
+        handler->pfd = polls_find_fd(&handler->cons->polls, handler->fd);
+    }
+    handler->pfd->events = events;
+}
+
 static void wait_receive(struct handler *handler)
 {
-    handler->pfd->events = POLLIN;
+    set_poll(handler, POLLIN);
     interrupt(handler);
 }
 
 static void wait_hup(struct handler *handler)
 {
-    handler->pfd->events = POLLHUP;
+    set_poll(handler, POLLHUP);
     interrupt(handler);
 }
 
 static void wait_trans(struct handler *handler)
 {
-    handler->pfd->events = POLLOUT;
+    set_poll(handler, POLLOUT);
     interrupt(handler);
 }
 

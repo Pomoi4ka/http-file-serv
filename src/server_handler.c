@@ -8,6 +8,8 @@
 #include <errno.h>
 #include <poll.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <errno.h>
 
 #include <sys/socket.h>
 #include <arpa/inet.h>
@@ -89,7 +91,7 @@ void del_handler(struct connections *cons, struct handler *hnd)
     table_delete(cons, TABLE_CONS_HANDLERS, hnd);
 }
 
-void polls_remove_fd(struct polls *polls, int fd)
+struct pollfd *polls_find_fd(struct polls *polls, int fd)
 {
     size_t i;
     struct pollfd *pfd = NULL;
@@ -97,6 +99,12 @@ void polls_remove_fd(struct polls *polls, int fd)
         pfd = &polls->items[i];
         if (pfd->fd == fd) break;
     }
+    return pfd;
+}
+
+void polls_remove_fd(struct polls *polls, int fd)
+{
+    struct pollfd *pfd = polls_find_fd(polls, fd);
     assert(pfd);
     memmove(pfd, pfd + 1, (--polls->count - (pfd - polls->items))*sizeof(*pfd));
 }
@@ -136,7 +144,7 @@ int free_handler_allocs(void *alloc, void *_data)
 
 int client_close_files(void *_f, void *data)
 {
-    struct file *f = _f;
+    struct file *f = *(struct file**)_f;
     struct handler *h = data;
     (void) data;
 
@@ -273,24 +281,46 @@ int timespec_diff_ms(struct timespec *ts)
     return ms < 0 ? 0 : ms;
 }
 
+void update_yielded(struct connections *cs)
+{
+    size_t i = 0;
+    struct handlers *hls = &cs->yield_buffers[cs->yield_buffer_index];
+    cs->yield_buffer_index = !cs->yield_buffer_index;
+
+    for (; i < hls->count; ++i) {
+        co_switch(hls->items[i]->as.task.exec_ctx);
+    }
+    hls->count = 0;
+}
+
 void poll_fds(struct connections *cs)
 {
     size_t i, k;
     struct handler *least_yielded = NULL;
-    int n;
+    int n, timeout;
+
     rbtree_traverse(cs->tables[TABLE_CONS_TIMED].table,
                     &least_yielded, get_timed);
-    n = poll(cs->polls.items, cs->polls.count,
-             least_yielded
-             ? timespec_diff_ms(&least_yielded->timeout)
-             : -1);
+
+    if (cs->yield_buffers[cs->yield_buffer_index].count) {
+        timeout = 0;
+    } else if (least_yielded) {
+        timeout = timespec_diff_ms(&least_yielded->timeout);
+    } else {
+        timeout = -1;
+    }
+
+    n = poll(cs->polls.items, cs->polls.count, timeout);
 
     assert(n >= 0 && "poll failed unexpectedly");
 
-    if (n == 0) {
+    if (n == 0 && least_yielded &&
+        timespec_diff_ms(&least_yielded->timeout) <= 0) {
         remove_handler(least_yielded);
         goto clean;
     }
+
+    update_yielded(cs);
 
     printf("\r");
     for (i = 0, k = 0; i < cs->polls.count && k < (size_t)n; ++i) {
@@ -372,6 +402,8 @@ void initialize_tables(struct table (*tables)[COUNT_CONS_TABLE])
     /* The order should be same as enum table_type */
     static int (*const tables_destr[COUNT_CONS_TABLE])(void *, void *) = {
         terminate_coroutines,
+        /* it doesn't need to have destructor for files since handlers
+           have closed them already in terminate_coroutines */
         NULL,
         NULL
     };
@@ -429,6 +461,8 @@ int sh_listen_connections(server_handler sh, int port)
 
     free(sh->cons.handlers_to_remove.items);
     free(sh->cons.polls.items);
+    free(sh->cons.yield_buffers[0].items);
+    free(sh->cons.yield_buffers[1].items);
 
     return 0;
 }
@@ -449,7 +483,32 @@ void sh_set_timeout(server_handler sh, int timeout)
 
 /* TODO: file io should be done in the separate thread to minimize
    blocking situations */
-/* struct handler *hopen_file(struct handler *h, sv path, int mode) */
-/* { */
-/*     return NULL; */
-/* } */
+struct file *hopen_file(struct handler *h, sv path, int mode)
+{
+    char buf[512];
+    int fls = O_RDONLY;
+    struct file f = {0}, *cf;
+    f.hnd = h;
+    if (sizeof buf <= path.count) return HFE_PATH_TOO_LONG;
+    memcpy(buf, path.data, path.count);
+    buf[path.count] = 0;
+
+    if (mode == HF_WRITE) {
+        fls = O_WRONLY;
+    }
+
+    f.fd = open(buf, fls);
+    if (f.fd < 0) {
+        switch (errno) {
+        case EACCES: return HFE_NOACCESS;
+        case ENOENT: return HFE_NOTEXISTS;
+
+        default: return HFE_GENERAL_ERROR;
+        }
+    }
+
+    cf = table_insert(h->cons, TABLE_CONS_FILES, &f);
+    table_insert(&h->as.task, TABLE_TASK_FILES, &cf);
+
+    return cf;
+}

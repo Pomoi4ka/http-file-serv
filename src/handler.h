@@ -4,16 +4,24 @@
 #include "sv.h"
 
 struct handler;
+struct file;
 
-#define NO_TIMEOUT -2
+#define NO_TIMEOUT      -2
 #define DEFAULT_TIMEOUT -1
-#define HF_READ 0
+
+#define HF_READ  0
 #define HF_WRITE 1
 
-struct handler *hopen_file(struct handler *handler, sv path, int mode);
+#define HFE_PATH_TOO_LONG (void*)-1L
+#define HFE_NOACCESS      (void*)-2L
+#define HFE_NOTEXISTS     (void*)-3L
+#define HFE_GENERAL_ERROR (void*)-4L
+
+struct file *hopen_file(struct handler *handler, sv path, int mode);
 void *hmalloc(struct handler *handler, size_t size);
 void hfree(struct handler *handler, void *ptr);
 void *hrealloc(struct handler *handler, void *old, size_t new_size);
 void set_timeout(struct handler *handler, int msec);
+void yield(struct handler *);
 
 #endif
