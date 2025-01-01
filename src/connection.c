@@ -161,6 +161,7 @@ static void socket_connection(struct handler *handler)
     bio_init(&bio, handler, io_read, io_write);
 
     http_connection(handler, &bio);
+    bio_flush(&bio);
 
     shutdown(handler->fd, SHUT_RDWR);
     wait_hup(handler);

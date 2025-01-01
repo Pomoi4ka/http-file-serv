@@ -86,6 +86,63 @@ static void parse_request_line(sv reql, sv *method, sv *path, sv *query)
     *query = path_and_query;
 }
 
+static void send_cstr(struct bufio *bio, const char *cstr)
+{
+    bio_send(bio, cstr, strlen(cstr));
+}
+
+static void throw_400(struct bufio *bio)
+{
+    const char *msg =
+        "HTTP/1.1 400 Bad request\r\n"
+        "Content-Type: text/html\r\n"
+        "Connection: close\r\n"
+        "\r\n"
+        "<html>"
+        "<head><title>Bad Request</title></head>"
+        "<body><h1>Bad Request</h1></body>"
+        "</html>";
+
+    send_cstr(bio, msg);
+}
+
+static void throw_403(struct bufio *bio)
+{
+    const char *msg =
+        "HTTP/1.1 403 Forbidden\r\n"
+        "Content-Type: text/html\r\n"
+        "Connection: close\r\n"
+        "\r\n"
+        "<html>"
+        "<head><title>Forbidden</title></head>"
+        "<body><h1>Forbidden</h1></body>"
+        "</html>";
+
+    send_cstr(bio, msg);
+}
+
+static void begin_200(struct bufio *bio)
+{
+    const char *msg =
+        "HTTP/1.1 200 OK\r\n"
+        "Content-Type: text/plain\r\n"
+        "Connection: close\r\n"
+        "\r\n";
+    send_cstr(bio, msg);
+}
+
+static void get_method(struct bufio *bio, sv request_path)
+{
+    if (!sv_starts_with(request_path, "/tree/")) {
+        throw_403(bio);
+        return;
+    }
+
+    begin_200(bio);
+
+    send_cstr(bio, "file handling is not implemented yet");
+}
+
 void http_connection(struct handler *h, struct bufio *bio)
 {
     struct http_request request = {0};
@@ -97,7 +154,10 @@ void http_connection(struct handler *h, struct bufio *bio)
     parse_request_line(request.request_line,
                        &method, &requested_path, &query);
 
-    printf("Method: "SV_Fmt"\n", SV_Arg(method));
-    printf("Path: "SV_Fmt"\n", SV_Arg(requested_path));
-    printf("Query: "SV_Fmt"\n", SV_Arg(query));
+    if (sv_eq_cstr(method, "GET")) {
+        get_method(bio, requested_path);
+        return;
+    }
+
+    throw_400(bio);
 }

@@ -122,3 +122,13 @@ sv sv_trim(sv this)
 {
     return sv_trim_right(sv_trim_left(this));
 }
+
+int sv_eq_cstr(sv this, const char *cstr)
+{
+    size_t i;
+    for (i = 0; i < this.count && *cstr; ++i) {
+        if (*cstr++ != this.data[i]) return 0;
+    }
+
+    return *cstr == 0 && i == this.count;
+}

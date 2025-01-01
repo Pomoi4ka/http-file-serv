@@ -16,6 +16,7 @@ sv sv_from_parts(const char *, size_t);
 int sv_starts_with(sv, const char *);
 int sv_starts_with_sv(sv this, sv that);
 int sv_eq(sv, sv);
+int sv_eq_cstr(sv, const char *);
 sv sv_chop_by_cstr(sv *, const char *);
 sv sv_chop(sv *this, size_t n);
 int sv_find_cstr(sv this, const char *cstr);
