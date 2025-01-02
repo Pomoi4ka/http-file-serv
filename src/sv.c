@@ -34,6 +34,30 @@ int sv_starts_with_sv(sv this, sv that)
     return 1;
 }
 
+int sv_ends_with(sv this, const char *suffix)
+{
+    size_t n = strlen(suffix), i;
+    if (n > this.count) return 0;
+
+    for (i = 0; i < n; ++i) {
+        if (this.data[this.count - n + i] != suffix[i]) return 0;
+    }
+
+    return 1;
+}
+
+int sv_ends_with_sv(sv this, sv suffix)
+{
+    size_t i;
+    if (suffix.count > this.count) return 0;
+
+    for (i = 0; i < suffix.count; ++i) {
+        if (this.data[this.count - suffix.count + i] != suffix.data[i]) return 0;
+    }
+
+    return 1;
+}
+
 int sv_eq(sv s1, sv s2)
 {
     size_t i;

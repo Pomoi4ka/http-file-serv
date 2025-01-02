@@ -11,6 +11,7 @@
 
 #include <sys/socket.h>
 #include <arpa/inet.h>
+#include <signal.h>
 
 #include "connection.h"
 #include <openssl/err.h>
@@ -451,6 +452,8 @@ int sh_listen_connections(server_handler sh, int port)
                 strerror(errno));
         return -1;
     }
+
+    signal(SIGPIPE, SIG_IGN);
 
     initialize_tables(&sh->cons.tables);
 

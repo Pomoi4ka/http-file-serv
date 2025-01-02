@@ -110,8 +110,8 @@ static void throw_400(struct bufio *bio)
         "Connection: close\r\n"
         "\r\n"
         "<html>"
-        "<head><title>Bad Request</title></head>"
-        "<body><h1>Bad Request</h1></body>"
+        "<head><title>400 Bad Request</title></head>"
+        "<body><h1>400 Bad Request</h1></body>"
         "</html>";
 
     send_cstr(bio, msg);
@@ -125,8 +125,8 @@ static void throw_404(struct bufio *bio)
         "Connection: close\r\n"
         "\r\n"
         "<html>"
-        "<head><title>Not Found</title></head>"
-        "<body><h1>Not Found</h1></body>"
+        "<head><title>404 Not Found</title></head>"
+        "<body><h1>404 Not Found</h1></body>"
         "</html>";
 
     send_cstr(bio, msg);
@@ -140,18 +140,29 @@ static void throw_403(struct bufio *bio)
         "Connection: close\r\n"
         "\r\n"
         "<html>"
-        "<head><title>Forbidden</title></head>"
-        "<body><h1>Forbidden</h1></body>"
+        "<head><title>403 Forbidden</title></head>"
+        "<body><h1>403 Forbidden</h1></body>"
         "</html>";
 
     send_cstr(bio, msg);
 }
 
-static void begin_200(struct bufio *bio)
+static void begin_200(struct bufio *bio, sv path, const char *forced_ct)
 {
     const char *msg =
         "HTTP/1.1 200 OK\r\n"
-        "Content-Type: text/html\r\n"
+        "Content-Type: ";
+    send_cstr(bio, msg);
+    if (forced_ct) send_cstr(bio, forced_ct);
+    else if (sv_ends_with(path, ".svg")) {
+        send_cstr(bio, "image/svg+xml");
+    } else if (sv_ends_with(path, ".html")) {
+        send_cstr(bio, "text/html");
+    } else {
+        send_cstr(bio, "text/plain");
+    }
+
+    msg = "\r\n"
         "Connection: close\r\n"
         "\r\n";
     send_cstr(bio, msg);
@@ -228,7 +239,7 @@ void send_dir(struct handler *h, struct bufio *bio, struct file *f, sv path)
         if (render.items[i].is_dir) {
             send_cstr(bio, "<td style=\"color: cyan\"><a href=\"");
             send_cstr(bio, render.items[i].name);
-            send_cstr(bio, "/\">");
+            send_cstr(bio, "/\"><img src=\"/tree/dir.svg\" alt=\"[folder]\">");
             send_cstr(bio, render.items[i].name);
             send_cstr(bio, "/");
         } else {
@@ -276,15 +287,17 @@ static void get_method(struct handler *h, struct bufio *bio, sv request_path)
     }
 
     f = hopen_file(h, sv_strip_prefix(request_path, "/tree/"), HF_READ);
-    if (f == HFE_NOTEXISTS) {
+    if (f == HFE_NOTEXISTS || (long)f < 0) {
         throw_404(bio);
         return;
     }
-    begin_200(bio);
+
 
     if (his_dir(f)) {
+        begin_200(bio, request_path, "text/html");
         send_dir(h, bio, f, request_path);
     } else {
+        begin_200(bio, request_path, NULL);
         send_file(bio, f);
     }
     hclose_file(f);

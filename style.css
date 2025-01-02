@@ -14,27 +14,35 @@ table {
     margin: 20px 0;
 }
 
-th, td {
+th, a {
     color: inherit;
     border-radius: 10px;
     border: 1px solid #3c3c3c;
-    text-align: left;
     padding: 8px;
+    text-decoration: none;
+    display: block;
     font-family: monospace;
 }
 
-tr {
+img {
+    height: 16px;
+    vertical-align: middle;
+    margin-right: 8px;
+    margin-top: -3px;
+}
+
+a {
     color: inherit;
     background-color: var(--default-row-color);
     transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-tr:hover {
+a:hover {
     color: inherit;
     background-color: var(--default-selected-row-color);
 }
 
-tr:active {
+a:active {
     color: var(--default-active-row-text-color);
     background-color: var(--default-active-row-color);
 }

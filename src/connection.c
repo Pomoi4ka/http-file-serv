@@ -173,15 +173,31 @@ static void io_write(void *_handler, const void *buf, int size)
         n = SSL_write(handler->as.task.ssl, (char*)buf + pos, size - pos);
         if (n) {
             pos += n;
+            continue;
         }
 
         switch (SSL_get_error(handler->as.task.ssl, n)) {
         case SSL_ERROR_WANT_READ: wait_receive(handler); break;
         case SSL_ERROR_WANT_WRITE: wait_trans(handler); break;
         default:
+            printf("SSL unhandled error, bruh.\n");
             remove_handler(handler);
             interrupt(handler);
+        }
+    }
+}
 
+
+int ssl_shutdown(struct handler *handler)
+{
+    for (;;) {
+        int n = SSL_shutdown(handler->as.task.ssl);
+        if (n) return 0;
+
+        switch (SSL_get_error(handler->as.task.ssl, n)) {
+        case SSL_ERROR_WANT_READ: wait_receive(handler); break;
+        case SSL_ERROR_WANT_WRITE: wait_trans(handler); break;
+        default: return -1;
         }
     }
 }
@@ -227,6 +243,7 @@ static void socket_connection(struct handler *handler)
     http_connection(handler, &bio);
     bio_flush(&bio);
 
+    if (handler->as.task.ssl) ssl_shutdown(handler);
     shutdown(handler->fd, SHUT_RDWR);
     wait_hup(handler);
 }
