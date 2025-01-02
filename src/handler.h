@@ -16,6 +16,7 @@ struct file;
 #define HFE_NOACCESS      (void*)-2L
 #define HFE_NOTEXISTS     (void*)-3L
 #define HFE_GENERAL_ERROR (void*)-4L
+#define HFE_ERROR(p)      ((long)(p) < 0 && (long)p > (long)HFE_GENERAL_ERROR)
 
 struct file *hopen_file(struct handler *handler, sv path, int mode);
 void *hmalloc(struct handler *handler, size_t size);

@@ -290,7 +290,7 @@ static void get_method(struct handler *h, struct bufio *bio, sv request_path)
     }
 
     f = hopen_file(h, sv_strip_prefix(request_path, "/tree/"), HF_READ);
-    if (f == HFE_NOTEXISTS || (long)f < 0) {
+    if (HFE_ERROR(f) || f == HFE_NOTEXISTS) {
         throw_404(bio);
         return;
     }
