@@ -1,11 +1,12 @@
 #define _XOPEN_SOURCE 500
+
 #include "bufio.h"
-#include "sv.h"
-#include "da.h"
+#include "sb.h"
 
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#include <stdlib.h>
 
 #include "handler.h"
 
@@ -156,39 +157,84 @@ static void begin_200(struct bufio *bio)
     send_cstr(bio, msg);
 }
 
-void send_dir(struct bufio *bio, struct file *f, sv path)
+char *hstrdup(struct handler *h, const char *cstr)
 {
-    char buf[512];
-    char print_buf[1024];
-    int n;
+    int n = strlen(cstr) + 1;
+    return memcpy(hmalloc(h, n), cstr, n);
+}
 
-    send_cstr(bio, "<html>");
-    send_cstr(bio, "<head><title>Index of ");
-    bio_send(bio, path.data, path.count);
-    send_cstr(bio, "</title>");
-    send_cstr(bio, "<link rel=\"stylesheet\" href=\"/tree/style.css\">");
-    send_cstr(bio, "</head><body>"
-              "<h1>Index of ");
-    bio_send(bio, path.data, path.count);
-    send_cstr(bio, "</h1><hr><div style=\"margin: auto; max-width: 800px;\"><table>");
+struct entry {
+    const char *name;
+    int is_dir;
+};
+
+int compare_entries(const void *_e1, const void *_e2)
+{
+    const struct entry *e1 = _e1, *e2 = _e2;
+
+    if (e1->is_dir == e2->is_dir) {
+        return strcmp(e1->name, e2->name);
+    } else {
+        return e2->is_dir - e1->is_dir;
+    }
+}
+
+void send_dir(struct handler *h, struct bufio *bio, struct file *f, sv path)
+{
+
+    struct directory_render {
+        struct entry *items;
+        size_t count;
+        size_t capacity;
+    } render = {0};
+
+    char buf[1024];
+    size_t n, i;
+
     do {
-        int i;
         char *dir;
         n = hread_file(f, buf, sizeof(buf));
         dir = buf;
         for (i = 0; i < n;) {
             struct linux_dirent64 *d = (struct linux_dirent64 *) dir;
-
-            send_cstr(bio, "<tr><td>");
-
-            snprintf(print_buf, sizeof print_buf, "%s\n", d->d_name);
-            send_cstr(bio, print_buf);
-            send_cstr(bio, "</td></tr>");
-
+            struct entry e;
             i += d->d_reclen;
             dir += d->d_reclen;
+
+            if (strcmp(d->d_name, ".") == 0) continue;
+
+            e.name = hstrdup(h, d->d_name);
+            e.is_dir = his_dir_at(f, d->d_name);
+            da_append(&render, e);
         }
     } while (n);
+
+    qsort(render.items, render.count, sizeof *render.items,
+          compare_entries);
+
+    send_cstr(bio, "<html>");
+    send_cstr(bio, "<head><title>Index of ");
+    bio_send(bio, path.data, path.count);
+    send_cstr(bio, "</title><link rel=\""
+              "stylesheet\" href=\""
+              "/tree/style.css\"></head><body>"
+              "<h1>Index of ");
+    bio_send(bio, path.data, path.count);
+    send_cstr(bio, "</h1><hr><div style=\"margin: auto; "
+              "max-width: 800px;\"><table>");
+
+    for (i = 0; i < render.count; ++i) {
+        send_cstr(bio, "<tr>");
+        if (render.items[i].is_dir) {
+            send_cstr(bio, "<td style=\"color: cyan\">");
+            send_cstr(bio, render.items[i].name);
+            send_cstr(bio, "/");
+        } else {
+            send_cstr(bio, "<td>");
+            send_cstr(bio, render.items[i].name);
+        }
+        send_cstr(bio, "</td></tr>");
+    }
 
     send_cstr(bio, "</table></div></body></html>");
 }
@@ -219,7 +265,7 @@ static void get_method(struct handler *h, struct bufio *bio, sv request_path)
     begin_200(bio);
 
     if (his_dir(f)) {
-        send_dir(bio, f, request_path);
+        send_dir(h, bio, f, request_path);
     } else {
         send_file(bio, f);
     }

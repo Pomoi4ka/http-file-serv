@@ -98,3 +98,11 @@ size_t hread_file(struct file *f, void *buf, size_t size)
     co_switch(f->hnd->as.task.interup_ctx);
     return f->size;
 }
+
+int his_dir_at(struct file *f, const char *name)
+{
+    struct stat stat;
+    if (fstatat(f->fd, name, &stat, 0) < 0) return -1;
+
+    return (stat.st_mode & S_IFMT) == S_IFDIR;
+}
