@@ -131,16 +131,14 @@ static int io_read(void *_handler, void *buf, int size)
         wait_receive(handler);
         n = read(handler->fd, buf, size);
         if (n > 0) return n;
-        remove_handler(handler);
-        interrupt(handler);
+        goto drop;
     }
 
     do {
         n = SSL_read(handler->as.task.ssl, buf, size);
 
         if (n == 0) {
-            remove_handler(handler);
-            interrupt(handler);
+            goto drop;
         }
 
         if (n > 0) return n;
@@ -149,6 +147,7 @@ static int io_read(void *_handler, void *buf, int size)
         case SSL_ERROR_WANT_READ: wait_receive(handler); break;
         case SSL_ERROR_WANT_WRITE: wait_trans(handler); break;
         default:
+        drop:
             remove_handler(handler);
             interrupt(handler);
         }
@@ -165,6 +164,7 @@ static void io_write(void *_handler, const void *buf, int size)
         if (!handler->as.task.ssl) {
             wait_trans(handler);
             n = write(handler->fd, (char*)buf + pos, size - pos);
+            if (n < 0) goto drop;
             pos += n;
             continue;
         }
@@ -180,6 +180,7 @@ static void io_write(void *_handler, const void *buf, int size)
         case SSL_ERROR_WANT_WRITE: wait_trans(handler); break;
         default:
             printf("SSL unhandled error, bruh.\n");
+        drop:
             remove_handler(handler);
             interrupt(handler);
         }

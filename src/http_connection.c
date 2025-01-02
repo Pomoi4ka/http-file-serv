@@ -154,7 +154,9 @@ static void begin_200(struct bufio *bio, sv path, const char *forced_ct)
         "Content-Type: ";
     send_cstr(bio, msg);
     if (forced_ct) send_cstr(bio, forced_ct);
-    else if (sv_ends_with(path, ".svg")) {
+    else if (sv_ends_with(path, ".mp4")) {
+        send_cstr(bio, "video/mp4");
+    } else if (sv_ends_with(path, ".svg")) {
         send_cstr(bio, "image/svg+xml");
     } else if (sv_ends_with(path, ".html")) {
         send_cstr(bio, "text/html");
@@ -260,6 +262,7 @@ void send_file(struct bufio *bio, struct file *f)
     int n;
     do {
         n = hread_file(f, buf, sizeof(buf));
+        assert(n >= 0 && "this should never happen");
         bio_send(bio, buf, n);
     } while (n);
 }

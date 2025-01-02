@@ -28,9 +28,6 @@ server_handler sh_new(void)
 {
     struct server_handler *sh, csh = {0};
 
-    SSL_load_error_strings();
-    OpenSSL_add_ssl_algorithms();
-
     csh.sock = socket(AF_INET, SOCK_STREAM, 0);
     if (csh.sock < 0) {
         fprintf(stderr, "ERROR: could not create socket: %s\n",
@@ -151,7 +148,7 @@ int client_close_files(void *_f, void *data)
     struct file *f = *(struct file**)_f;
     (void) data;
 
-    hclose_file(f);
+    table_delete(f->hnd->cons, TABLE_CONS_FILES, f);
     return 1;
 }
 
@@ -493,6 +490,9 @@ void sh_set_timeout(server_handler sh, int timeout)
 
 void sh_set_cert_and_key(server_handler sh, const char *cert, const char *key)
 {
+    SSL_load_error_strings();
+    OpenSSL_add_ssl_algorithms();
+
     sh->cons.ctx = SSL_CTX_new(TLS_server_method());
     if (sh->cons.ctx == NULL) {
         fprintf(stderr, "Unable to create SSL context");
