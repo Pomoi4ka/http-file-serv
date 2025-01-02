@@ -119,7 +119,8 @@ int his_dir_at(struct file *f, const char *name)
     f->arg = (void *)name;
     co_switch(f->hnd->as.task.interup_ctx);
 
-    return f->retval == 0 && (stat.st_mode & S_IFMT) == S_IFDIR;
+    if (f->retval < 0) return -1;
+    return (stat.st_mode & S_IFMT) == S_IFDIR;
 }
 
 int htest_dir(sv path)

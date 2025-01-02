@@ -295,7 +295,6 @@ static void get_method(struct handler *h, struct bufio *bio, sv request_path)
         return;
     }
 
-
     if (his_dir(f)) {
         begin_200(bio, request_path, "text/html");
         send_dir(h, bio, f, request_path);
