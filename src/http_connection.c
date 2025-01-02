@@ -226,14 +226,18 @@ void send_dir(struct handler *h, struct bufio *bio, struct file *f, sv path)
     for (i = 0; i < render.count; ++i) {
         send_cstr(bio, "<tr>");
         if (render.items[i].is_dir) {
-            send_cstr(bio, "<td style=\"color: cyan\">");
+            send_cstr(bio, "<td style=\"color: cyan\"><a href=\"");
+            send_cstr(bio, render.items[i].name);
+            send_cstr(bio, "/\">");
             send_cstr(bio, render.items[i].name);
             send_cstr(bio, "/");
         } else {
-            send_cstr(bio, "<td>");
+            send_cstr(bio, "<td><a href=\"");
+            send_cstr(bio, render.items[i].name);
+            send_cstr(bio, "\">");
             send_cstr(bio, render.items[i].name);
         }
-        send_cstr(bio, "</td></tr>");
+        send_cstr(bio, "</a></td></tr>");
     }
 
     send_cstr(bio, "</table></div></body></html>");
@@ -249,11 +253,25 @@ void send_file(struct bufio *bio, struct file *f)
     } while (n);
 }
 
+static void redir_with_slash(struct bufio *bio, sv request_path)
+{
+    send_cstr(bio, "HTTP/1.1 301\r\n");
+    send_cstr(bio, "Location: ");
+    bio_send(bio, request_path.data, request_path.count);
+    send_cstr(bio, "/\r\n\r\n");
+}
+
 static void get_method(struct handler *h, struct bufio *bio, sv request_path)
 {
     struct file *f;
     if (!sv_starts_with(request_path, "/tree/")) {
         throw_403(bio);
+        return;
+    }
+
+    if (htest_dir(sv_strip_prefix(request_path, "/tree/")) > 0 &&
+        request_path.data[request_path.count - 1] != '/') {
+        redir_with_slash(bio, request_path);
         return;
     }
 

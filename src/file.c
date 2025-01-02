@@ -106,3 +106,20 @@ int his_dir_at(struct file *f, const char *name)
 
     return (stat.st_mode & S_IFMT) == S_IFDIR;
 }
+
+int htest_dir(sv path)
+{
+    char buf[512];
+    struct stat stat_st;
+
+    memcpy(buf, path.data, path.count);
+    buf[path.count] = 0;
+
+    if (path.count == 0) {
+        strcpy(buf, ".");
+    }
+
+    if (stat(buf, &stat_st) < 0) return -1;
+
+    return (stat_st.st_mode & S_IFMT) == S_IFDIR;
+}
