@@ -8,7 +8,6 @@
 
 #include <sys/socket.h>
 #include <poll.h>
-#include <fcntl.h>
 
 #include "bufio.h"
 #include "sv.h"
@@ -225,6 +224,7 @@ static void socket_connection(struct handler *handler)
         char buf[8];
         int n, i;
         int not_print = 0;
+        wait_receive(handler);
         n = recv(handler->fd, buf, sizeof buf, MSG_PEEK);
         for (i = 0; i < n && !not_print; ++i) {
             if (!isprint(buf[i])) not_print = 1;
@@ -233,7 +233,6 @@ static void socket_connection(struct handler *handler)
         if (not_print) {
             handler->as.task.ssl = SSL_new(handler->cons->ctx);
             SSL_set_fd(handler->as.task.ssl, handler->fd);
-            fcntl(handler->fd, F_SETFL, O_NONBLOCK);
             if (ssl_accept(handler) < 0) return;
         }
     }

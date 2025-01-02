@@ -8,6 +8,7 @@
 #include <errno.h>
 #include <poll.h>
 #include <unistd.h>
+#include <fcntl.h>
 
 #include <sys/socket.h>
 #include <arpa/inet.h>
@@ -212,6 +213,7 @@ void accept_connection(struct handler *hnd)
     struct sockaddr_in6 ain;
     socklen_t len = sizeof ain;
     int csock = accept(hnd->pfd->fd, (struct sockaddr*)&ain, &len);
+    fcntl(csock, F_SETFL, O_NONBLOCK);
     hnd->pfd->revents = 0;
 
     if (csock < 0) {
