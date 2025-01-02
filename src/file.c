@@ -1,6 +1,8 @@
 #define _DEFAULT_SOURCE
 #define _GNU_SOURCE
 
+#define _FILE_OFFSET_BITS 64
+
 #include <sys/stat.h>
 #include <poll.h>
 #include <errno.h>
@@ -103,7 +105,6 @@ int his_dir_at(struct file *f, const char *name)
 {
     struct stat stat;
     if (fstatat(f->fd, name, &stat, 0) < 0) return -1;
-
     return (stat.st_mode & S_IFMT) == S_IFDIR;
 }
 

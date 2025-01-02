@@ -209,15 +209,15 @@ void send_dir(struct handler *h, struct bufio *bio, struct file *f, sv path)
         n = hread_file(f, buf, sizeof(buf));
         dir = buf;
         for (i = 0; i < n;) {
-            struct linux_dirent64 *d = (struct linux_dirent64 *) dir;
+            struct linux_dirent64 *d = (struct linux_dirent64 *)(dir + i);
             struct entry e;
             i += d->d_reclen;
-            dir += d->d_reclen;
 
             if (strcmp(d->d_name, ".") == 0) continue;
 
             e.name = hstrdup(h, d->d_name);
             e.is_dir = his_dir_at(f, d->d_name);
+
             da_append(&render, e);
         }
     } while (n);
