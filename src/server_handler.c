@@ -13,6 +13,7 @@
 #include <arpa/inet.h>
 
 #include "connection.h"
+#include <openssl/err.h>
 
 #include <libco.h>
 
@@ -24,6 +25,10 @@ struct server_handler {
 server_handler sh_new(void)
 {
     struct server_handler *sh, csh = {0};
+
+    SSL_load_error_strings();
+    OpenSSL_add_ssl_algorithms();
+
     csh.sock = socket(AF_INET, SOCK_STREAM, 0);
     if (csh.sock < 0) {
         fprintf(stderr, "ERROR: could not create socket: %s\n",
@@ -39,6 +44,7 @@ server_handler sh_new(void)
 
 void sh_free(server_handler sh)
 {
+    if (sh->cons.ctx) SSL_CTX_free(sh->cons.ctx);
     free(sh);
 }
 
@@ -471,10 +477,24 @@ void remove_handler(struct handler *h)
     close(h->fd);
     if (h->type != HT_TASK) return;
 
+    if (h->as.task.ssl) SSL_free(h->as.task.ssl);
     destruct_task_tables(h);
 }
 
 void sh_set_timeout(server_handler sh, int timeout)
 {
     sh->cons.timeout = timeout;
+}
+
+void sh_set_cert_and_key(server_handler sh, const char *cert, const char *key)
+{
+    sh->cons.ctx = SSL_CTX_new(TLS_server_method());
+    if (sh->cons.ctx == NULL) {
+        fprintf(stderr, "Unable to create SSL context");
+        ERR_print_errors_fp(stderr);
+        exit(1);
+    }
+
+    SSL_CTX_use_certificate_file(sh->cons.ctx, cert, SSL_FILETYPE_PEM);
+    SSL_CTX_use_PrivateKey_file(sh->cons.ctx, key, SSL_FILETYPE_PEM);
 }

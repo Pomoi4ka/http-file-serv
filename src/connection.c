@@ -4,9 +4,11 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <time.h>
+#include <ctype.h>
 
 #include <sys/socket.h>
 #include <poll.h>
+#include <fcntl.h>
 
 #include "bufio.h"
 #include "sv.h"
@@ -126,19 +128,32 @@ static int io_read(void *_handler, void *buf, int size)
     struct handler *handler = _handler;
     int n;
 
-    wait_receive(handler);
-    if (handler->as.task.ssl) {
-        n = SSL_read(handler->as.task.ssl, buf, size);
-    } else {
+    if (!handler->as.task.ssl) {
+        wait_receive(handler);
         n = read(handler->fd, buf, size);
-    }
-
-    if (n <= 0) {
+        if (n > 0) return n;
         remove_handler(handler);
         interrupt(handler);
     }
 
-    return n;
+    do {
+        n = SSL_read(handler->as.task.ssl, buf, size);
+
+        if (n == 0) {
+            remove_handler(handler);
+            interrupt(handler);
+        }
+
+        if (n > 0) return n;
+
+        switch (SSL_get_error(handler->as.task.ssl, n)) {
+        case SSL_ERROR_WANT_READ: wait_receive(handler); break;
+        case SSL_ERROR_WANT_WRITE: wait_trans(handler); break;
+        default:
+            remove_handler(handler);
+            interrupt(handler);
+        }
+    } while (1);
 }
 
 static void io_write(void *_handler, const void *buf, int size)
@@ -148,13 +163,40 @@ static void io_write(void *_handler, const void *buf, int size)
     int pos = 0;
     while (pos < size) {
         int n;
-        wait_trans(handler);
-        if (handler->as.task.ssl) {
-            n = SSL_write(handler->as.task.ssl, (char*)buf + pos, size - pos);
-        } else {
+        if (!handler->as.task.ssl) {
+            wait_trans(handler);
             n = write(handler->fd, (char*)buf + pos, size - pos);
+            pos += n;
+            continue;
         }
-        pos += n;
+
+        n = SSL_write(handler->as.task.ssl, (char*)buf + pos, size - pos);
+        if (n) {
+            pos += n;
+        }
+
+        switch (SSL_get_error(handler->as.task.ssl, n)) {
+        case SSL_ERROR_WANT_READ: wait_receive(handler); break;
+        case SSL_ERROR_WANT_WRITE: wait_trans(handler); break;
+        default:
+            remove_handler(handler);
+            interrupt(handler);
+
+        }
+    }
+}
+
+int ssl_accept(struct handler *handler)
+{
+    for (;;) {
+        int n = SSL_accept(handler->as.task.ssl);
+        if (n) return 0;
+
+        switch (SSL_get_error(handler->as.task.ssl, n)) {
+        case SSL_ERROR_WANT_READ: wait_receive(handler); break;
+        case SSL_ERROR_WANT_WRITE: wait_trans(handler); break;
+        default: return -1;
+        }
     }
 }
 
@@ -165,14 +207,21 @@ static void socket_connection(struct handler *handler)
 
     if (handler->cons->ctx) {
         char buf[8];
-        int n;
+        int n, i;
+        int not_print = 0;
         n = recv(handler->fd, buf, sizeof buf, MSG_PEEK);
         /* TODO: check whether first 8 bytes is ascii
            since http request starts with method
          */
-        if (!sv_starts_with(sv_from_parts(buf, n), "HTTP/")) {
+        for (i = 0; i < n && !not_print; ++i) {
+            if (!isprint(buf[i])) not_print = 1;
+        }
+
+        if (not_print) {
             handler->as.task.ssl = SSL_new(handler->cons->ctx);
             SSL_set_fd(handler->as.task.ssl, handler->fd);
+            fcntl(handler->fd, F_SETFL, O_NONBLOCK);
+            if (ssl_accept(handler) < 0) return;
         }
     }
 
