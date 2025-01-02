@@ -20,6 +20,7 @@ th, td {
     border: 1px solid #3c3c3c;
     text-align: left;
     padding: 8px;
+    font-family: monospace;
 }
 
 tr {
@@ -37,7 +38,7 @@ tr:active {
     color: var(--default-active-row-text-color);
     background-color: var(--default-active-row-color);
 }
-    
+
 th:first-child, td:first-child {
     width: 80%;
 }

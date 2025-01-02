@@ -150,17 +150,27 @@ static void begin_200(struct bufio *bio)
 {
     const char *msg =
         "HTTP/1.1 200 OK\r\n"
-        "Content-Type: text/plain\r\n"
+        "Content-Type: text/html\r\n"
         "Connection: close\r\n"
         "\r\n";
     send_cstr(bio, msg);
 }
 
-void send_dir(struct bufio *bio, struct file *f)
+void send_dir(struct bufio *bio, struct file *f, sv path)
 {
     char buf[512];
     char print_buf[1024];
     int n;
+
+    send_cstr(bio, "<html>");
+    send_cstr(bio, "<head><title>Index of ");
+    bio_send(bio, path.data, path.count);
+    send_cstr(bio, "</title>");
+    send_cstr(bio, "<link rel=\"stylesheet\" href=\"/tree/style.css\">");
+    send_cstr(bio, "</head><body>"
+              "<h1>Index of ");
+    bio_send(bio, path.data, path.count);
+    send_cstr(bio, "</h1><hr><div style=\"margin: auto; max-width: 800px;\"><table>");
     do {
         int i;
         char *dir;
@@ -169,12 +179,18 @@ void send_dir(struct bufio *bio, struct file *f)
         for (i = 0; i < n;) {
             struct linux_dirent64 *d = (struct linux_dirent64 *) dir;
 
+            send_cstr(bio, "<tr><td>");
+
             snprintf(print_buf, sizeof print_buf, "%s\n", d->d_name);
             send_cstr(bio, print_buf);
+            send_cstr(bio, "</td></tr>");
+
             i += d->d_reclen;
             dir += d->d_reclen;
         }
     } while (n);
+
+    send_cstr(bio, "</table></div></body></html>");
 }
 
 void send_file(struct bufio *bio, struct file *f)
@@ -203,7 +219,7 @@ static void get_method(struct handler *h, struct bufio *bio, sv request_path)
     begin_200(bio);
 
     if (his_dir(f)) {
-        send_dir(bio, f);
+        send_dir(bio, f, request_path);
     } else {
         send_file(bio, f);
     }
@@ -221,6 +237,7 @@ void http_connection(struct handler *h, struct bufio *bio)
     parse_request_line(request.request_line,
                        &method, &requested_path, &query);
 
+    set_timeout(h, DEFAULT_TIMEOUT);
     if (sv_eq_cstr(method, "GET")) {
         get_method(h, bio, requested_path);
         return;
