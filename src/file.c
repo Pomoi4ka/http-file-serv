@@ -72,10 +72,18 @@ int handle_file_func(void *f, void *data)
 
     if (!file->data) return 1;
 
-    if (file->is_dir) {
-        file->size = getdents64(file->fd, file->data, file->size);
-    } else {
-        file->size = read(file->fd, file->data, file->size);
+    switch (file->request) {
+    case FRT_FSTATAT:
+        file->retval = fstatat(file->fd, file->arg, file->data, 0);
+        break;
+    case FRT_READ:
+        if (file->is_dir) {
+            file->size = getdents64(file->fd, file->data, file->size);
+        } else {
+            file->size = read(file->fd, file->data, file->size);
+        }
+        break;
+    default: assert(0 && "unreachable");
     }
     file->data = NULL;
 
@@ -95,6 +103,7 @@ void handle_files(struct connections *cs)
 
 size_t hread_file(struct file *f, void *buf, size_t size)
 {
+    f->request = FRT_READ;
     f->data = buf;
     f->size = size;
     co_switch(f->hnd->as.task.interup_ctx);
@@ -104,8 +113,13 @@ size_t hread_file(struct file *f, void *buf, size_t size)
 int his_dir_at(struct file *f, const char *name)
 {
     struct stat stat;
-    if (fstatat(f->fd, name, &stat, 0) < 0) return -1;
-    return (stat.st_mode & S_IFMT) == S_IFDIR;
+    if (!f->is_dir) return -1;
+    f->request = FRT_FSTATAT;
+    f->data = &stat;
+    f->arg = (void *)name;
+    co_switch(f->hnd->as.task.interup_ctx);
+
+    return f->retval == 0 && (stat.st_mode & S_IFMT) == S_IFDIR;
 }
 
 int htest_dir(sv path)

@@ -25,10 +25,18 @@ struct handlers {
     size_t capacity;
 };
 
+enum file_request_type {
+    FRT_READ = 0,
+    FRT_FSTATAT
+};
+
 struct file {
     struct handler *hnd;
+    enum file_request_type request;
     int fd;
-    int is_dir;
+    char is_dir;
+    char retval;
+    void *arg;
     void *data;
     size_t size;
 };
