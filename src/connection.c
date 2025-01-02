@@ -210,9 +210,6 @@ static void socket_connection(struct handler *handler)
         int n, i;
         int not_print = 0;
         n = recv(handler->fd, buf, sizeof buf, MSG_PEEK);
-        /* TODO: check whether first 8 bytes is ascii
-           since http request starts with method
-         */
         for (i = 0; i < n && !not_print; ++i) {
             if (!isprint(buf[i])) not_print = 1;
         }

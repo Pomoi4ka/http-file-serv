@@ -177,6 +177,16 @@ void send_dir(struct bufio *bio, struct file *f)
     } while (n);
 }
 
+void send_file(struct bufio *bio, struct file *f)
+{
+    char buf[4096];
+    int n;
+    do {
+        n = hread_file(f, buf, sizeof(buf));
+        bio_send(bio, buf, n);
+    } while (n);
+}
+
 static void get_method(struct handler *h, struct bufio *bio, sv request_path)
 {
     struct file *f;
@@ -195,7 +205,7 @@ static void get_method(struct handler *h, struct bufio *bio, sv request_path)
     if (his_dir(f)) {
         send_dir(bio, f);
     } else {
-        send_cstr(bio, "file handling is not implemented yet");
+        send_file(bio, f);
     }
     hclose_file(f);
 }
