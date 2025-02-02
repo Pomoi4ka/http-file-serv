@@ -25,20 +25,10 @@ struct handlers {
     size_t capacity;
 };
 
-enum file_request_type {
-    FRT_READ = 0,
-    FRT_FSTATAT
-};
-
 struct file {
     struct handler *hnd;
-    enum file_request_type request;
     int fd;
     char is_dir;
-    char retval;
-    void *arg;
-    void *data;
-    size_t size;
 };
 
 enum table_type {
@@ -57,6 +47,7 @@ struct table {
     int (*destr)(void *, void *);
 };
 
+/* Might change rbtrees to hash tables */
 #define table_set_cmp(c, _table, cmp) rbtree_set_compar((c)->tables[_table].table, cmp)
 #define table_get(c, _table, key) rbtree_get((c)->tables[_table].table, key)
 #define table_insert(c, _table, key) rbtree_insert((c)->tables[_table].table, key)

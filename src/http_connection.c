@@ -1,12 +1,10 @@
-#define _XOPEN_SOURCE 500
-
 #include "bufio.h"
 #include "sb.h"
 
 #include <stdio.h>
 #include <string.h>
-#include <stdint.h>
 #include <stdlib.h>
+#include <stdint.h>
 
 #include "handler.h"
 
@@ -283,7 +281,7 @@ static void get_method(struct handler *h, struct bufio *bio, sv request_path)
         return;
     }
 
-    if (htest_dir(sv_strip_prefix(request_path, "/tree/")) > 0 &&
+    if (htest_dir(h, sv_strip_prefix(request_path, "/tree/")) > 0 &&
         request_path.data[request_path.count - 1] != '/') {
         redir_with_slash(bio, request_path);
         return;
@@ -302,7 +300,6 @@ static void get_method(struct handler *h, struct bufio *bio, sv request_path)
         begin_200(bio, request_path, NULL);
         send_file(bio, f);
     }
-    hclose_file(f);
 }
 
 void http_connection(struct handler *h, struct bufio *bio)

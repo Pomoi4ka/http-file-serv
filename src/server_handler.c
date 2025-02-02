@@ -148,6 +148,7 @@ int client_close_files(void *_f, void *data)
     struct file *f = *(struct file**)_f;
     (void) data;
 
+    close(f->fd);
     table_delete(f->hnd->cons, TABLE_CONS_FILES, f);
     return 1;
 }
@@ -300,8 +301,6 @@ void poll_fds(struct connections *cs)
     size_t i, k;
     struct handler *least_yielded = NULL;
     int n, timeout;
-
-    handle_files(cs);
 
     rbtree_traverse(cs->tables[TABLE_CONS_TIMED].table,
                     &least_yielded, get_timed);

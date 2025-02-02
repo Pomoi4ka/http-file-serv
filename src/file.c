@@ -12,28 +12,26 @@
 
 #include "connection.h"
 
-/* TODO: file io should be done in the separate thread to minimize
-   blocking situations */
-struct file *hopen_file(struct handler *h, sv path, int mode)
+struct file *hopen_file(struct handler *h, sv path_sv, int mode)
 {
-    char buf[512];
+    char *path;
     int fls = O_RDONLY;
     struct file f = {0}, *cf;
     struct stat stat;
     f.hnd = h;
-    if (sizeof buf <= path.count) return HFE_PATH_TOO_LONG;
-    memcpy(buf, path.data, path.count);
-    buf[path.count] = 0;
 
-    if (path.count == 0) {
-        strcpy(buf, ".");
+    if (path_sv.count == 0) {
+        path = ".";
+    } else {
+        path = sv_to_cstr(path_sv, h);
     }
 
     if (mode == HF_WRITE) {
         fls = O_WRONLY;
     }
 
-    f.fd = open(buf, fls);
+    f.fd = open(path, fls);
+    hfree(h, path);
     if (f.fd < 0) {
         switch (errno) {
         case EACCES: return HFE_NOACCESS;
@@ -65,77 +63,41 @@ void hclose_file(struct file *file)
     table_delete(file->hnd->cons, TABLE_CONS_FILES, file);
 }
 
-int handle_file_func(void *f, void *data)
-{
-    struct file *file = f;
-    (void)data;
-
-    if (!file->data) return 1;
-
-    switch (file->request) {
-    case FRT_FSTATAT:
-        file->retval = fstatat(file->fd, file->arg, file->data, 0);
-        break;
-    case FRT_READ:
-        if (file->is_dir) {
-            file->size = getdents64(file->fd, file->data, file->size);
-        } else {
-            file->size = read(file->fd, file->data, file->size);
-        }
-        break;
-    default: assert(0 && "unreachable");
-    }
-    file->data = NULL;
-
-    if (file->hnd->pfd) file->hnd->pfd->events = 0;
-    file->hnd->pfd = NULL;
-    da_append(&file->hnd->cons->yield_buffers[file->hnd->cons->yield_buffer_index], file->hnd);
-
-    return 1;
-}
-
-void handle_files(struct connections *cs)
-{
-    /* TODO: make this a thread and don't forget to mutex cs
-       since handle_file_func would modify cs to en-yield tasks */
-    rbtree_traverse(cs->tables[TABLE_CONS_FILES].table, NULL, handle_file_func);
-}
-
 size_t hread_file(struct file *f, void *buf, size_t size)
 {
-    f->request = FRT_READ;
-    f->data = buf;
-    f->size = size;
-    co_switch(f->hnd->as.task.interup_ctx);
-    return f->size;
+    size_t ret_size;
+    if (f->is_dir) {
+        ret_size = getdents64(f->fd, buf, size);
+    } else {
+        ret_size = read(f->fd, buf, size);
+    }
+    return ret_size;
 }
 
 int his_dir_at(struct file *f, const char *name)
 {
     struct stat stat;
+    int ret;
     if (!f->is_dir) return -1;
-    f->request = FRT_FSTATAT;
-    f->data = &stat;
-    f->arg = (void *)name;
-    co_switch(f->hnd->as.task.interup_ctx);
+    ret = fstatat(f->fd, name, &stat, 0);
 
-    if (f->retval < 0) return -1;
+    if (ret < 0) return -1;
     return (stat.st_mode & S_IFMT) == S_IFDIR;
 }
 
-int htest_dir(sv path)
+int htest_dir(struct handler *h, sv path_sv)
 {
-    char buf[512];
+    char *path;
     struct stat stat_st;
 
-    memcpy(buf, path.data, path.count);
-    buf[path.count] = 0;
-
-    if (path.count == 0) {
-        strcpy(buf, ".");
+    if (path_sv.count == 0) {
+        path = ".";
+    } else {
+        path = sv_to_cstr(path_sv, h);
     }
 
-    if (stat(buf, &stat_st) < 0) return -1;
+    if (stat(path, &stat_st) < 0) return -1;
+    hfree(h, path);
 
     return (stat_st.st_mode & S_IFMT) == S_IFDIR;
 }
