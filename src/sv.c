@@ -164,3 +164,19 @@ sv sv_strip_prefix(sv this, const char *prefix)
     sv_chop(&this, strlen(prefix));
     return this;
 }
+
+sv sv_rchop_by_delim(sv *this, int delim)
+{
+    sv chopped, result;
+    size_t i = 0;
+
+    while (i < this->count && this->data[this->count - i - 1] != delim) {
+        i++;
+    }
+
+    chopped = sv_chop(this, this->count - i);
+    result = *this;
+    *this = chopped;
+
+    return result;
+}
