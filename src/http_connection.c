@@ -8,6 +8,8 @@
 
 #include "handler.h"
 
+#include "mime-types.h"
+
 #undef DA_REALLOC
 #define DA_REALLOC(p, new_size) hrealloc(h, p, new_size)
 
@@ -147,20 +149,17 @@ static void throw_403(struct bufio *bio)
 
 static void begin_200(struct bufio *bio, sv path, const char *forced_ct)
 {
+    const char *mime_type;
     const char *msg =
         "HTTP/1.1 200 OK\r\n"
         "Content-Type: ";
     send_cstr(bio, msg);
-    if (forced_ct) send_cstr(bio, forced_ct);
-    else if (sv_ends_with(path, ".mp4")) {
-        send_cstr(bio, "video/mp4");
-    } else if (sv_ends_with(path, ".svg")) {
-        send_cstr(bio, "image/svg+xml");
-    } else if (sv_ends_with(path, ".html")) {
-        send_cstr(bio, "text/html");
-    } else {
-        send_cstr(bio, "text/plain");
+    if (forced_ct) mime_type = forced_ct;
+    else {
+        mime_type = get_mime_type_for_ext_sv(sv_rchop_by_delim(&path, '.'));
     }
+
+    send_cstr(bio, mime_type ? mime_type : "application/octet-stream");
 
     msg = "\r\n"
         "Connection: close\r\n"

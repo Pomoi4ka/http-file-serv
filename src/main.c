@@ -1,7 +1,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "sv.h"
+
 #include "server_handler.h"
+#include "mime-types.h"
 
 #define shift_args(argc, argv) __shift_args(&argc, &argv)
 const char *__shift_args(int *argc, const char ***argv)
@@ -17,6 +20,8 @@ int main(int argc, const char *argv[])
     server_handler sh;
     const char *arg;
     const char *cert = NULL, *key = NULL;
+
+    init_mime_types();
 
     shift_args(argc, argv);
     for (;;) {
@@ -52,6 +57,7 @@ int main(int argc, const char *argv[])
         return 1;
     }
     sh_free(sh);
+    deinit_mime_types();
 
     return 0;
 }

@@ -166,9 +166,10 @@ static void insert1(RBTree T, RBNode *N, RBNode *P, int dir)
 void *rbtree_insert(RBTree T, void *v)
 {
     int dir;
-    RBNode *node = newNode(T, v);
+    RBNode *node;
     RBNode *parent = findParent(T, v, &dir);
     if (parent == NULL && dir == -1) return NULL;
+    node = newNode(T, v);
 
     insert1(T, node, parent, dir);
     return NODE_ELEM(node);
