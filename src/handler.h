@@ -28,6 +28,7 @@ int his_dir(struct file *);
 int his_dir_at(struct file *, const char *);
 size_t hread_file(struct file *, void *, size_t);
 void hclose_file(struct file *);
-int htest_dir(sv request_path);
+int htest_dir(struct handler *, sv request_path);
+char *sv_to_cstr(sv this, struct handler *h);
 
 #endif

@@ -47,6 +47,7 @@ struct table {
     int (*destr)(void *, void *);
 };
 
+/* Might change rbtrees to hash tables */
 #define table_set_cmp(c, _table, cmp) rbtree_set_compar((c)->tables[_table].table, cmp)
 #define table_get(c, _table, key) rbtree_get((c)->tables[_table].table, key)
 #define table_insert(c, _table, key) rbtree_insert((c)->tables[_table].table, key)

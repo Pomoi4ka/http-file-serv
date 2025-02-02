@@ -12,26 +12,26 @@
 
 #include "connection.h"
 
-struct file *hopen_file(struct handler *h, sv path, int mode)
+struct file *hopen_file(struct handler *h, sv path_sv, int mode)
 {
-    char buf[512];
+    char *path;
     int fls = O_RDONLY;
     struct file f = {0}, *cf;
     struct stat stat;
     f.hnd = h;
-    if (sizeof buf <= path.count) return HFE_PATH_TOO_LONG;
-    memcpy(buf, path.data, path.count);
-    buf[path.count] = 0;
 
-    if (path.count == 0) {
-        strcpy(buf, ".");
+    if (path_sv.count == 0) {
+        path = ".";
+    } else {
+        path = sv_to_cstr(path_sv, h);
     }
 
     if (mode == HF_WRITE) {
         fls = O_WRONLY;
     }
 
-    f.fd = open(buf, fls);
+    f.fd = open(path, fls);
+    hfree(h, path);
     if (f.fd < 0) {
         switch (errno) {
         case EACCES: return HFE_NOACCESS;
@@ -85,19 +85,19 @@ int his_dir_at(struct file *f, const char *name)
     return (stat.st_mode & S_IFMT) == S_IFDIR;
 }
 
-int htest_dir(sv path)
+int htest_dir(struct handler *h, sv path_sv)
 {
-    char buf[512];
+    char *path;
     struct stat stat_st;
 
-    memcpy(buf, path.data, path.count);
-    buf[path.count] = 0;
-
-    if (path.count == 0) {
-        strcpy(buf, ".");
+    if (path_sv.count == 0) {
+        path = ".";
+    } else {
+        path = sv_to_cstr(path_sv, h);
     }
 
-    if (stat(buf, &stat_st) < 0) return -1;
+    if (stat(path, &stat_st) < 0) return -1;
+    hfree(h, path);
 
     return (stat_st.st_mode & S_IFMT) == S_IFDIR;
 }
