@@ -63,60 +63,25 @@ void hclose_file(struct file *file)
     table_delete(file->hnd->cons, TABLE_CONS_FILES, file);
 }
 
-int handle_file_func(void *f, void *data)
-{
-    struct file *file = f;
-    (void)data;
-
-    if (!file->data) return 1;
-
-    switch (file->request) {
-    case FRT_FSTATAT:
-        file->retval = fstatat(file->fd, file->arg, file->data, 0);
-        break;
-    case FRT_READ:
-        if (file->is_dir) {
-            file->size = getdents64(file->fd, file->data, file->size);
-        } else {
-            file->size = read(file->fd, file->data, file->size);
-        }
-        break;
-    default: assert(0 && "unreachable");
-    }
-    file->data = NULL;
-
-    if (file->hnd->pfd) file->hnd->pfd->events = 0;
-    file->hnd->pfd = NULL;
-    da_append(&file->hnd->cons->yield_buffers[file->hnd->cons->yield_buffer_index], file->hnd);
-
-    return 1;
-}
-
-/* TODO: get rid of this function */
-void handle_files(struct connections *cs)
-{
-    rbtree_traverse(cs->tables[TABLE_CONS_FILES].table, NULL, handle_file_func);
-}
-
 size_t hread_file(struct file *f, void *buf, size_t size)
 {
-    f->request = FRT_READ;
-    f->data = buf;
-    f->size = size;
-    co_switch(f->hnd->as.task.interup_ctx);
-    return f->size;
+    size_t ret_size;
+    if (f->is_dir) {
+        ret_size = getdents64(f->fd, buf, size);
+    } else {
+        ret_size = read(f->fd, buf, size);
+    }
+    return ret_size;
 }
 
 int his_dir_at(struct file *f, const char *name)
 {
     struct stat stat;
+    int ret;
     if (!f->is_dir) return -1;
-    f->request = FRT_FSTATAT;
-    f->data = &stat;
-    f->arg = (void *)name;
-    co_switch(f->hnd->as.task.interup_ctx);
+    ret = fstatat(f->fd, name, &stat, 0);
 
-    if (f->retval < 0) return -1;
+    if (ret < 0) return -1;
     return (stat.st_mode & S_IFMT) == S_IFDIR;
 }
 

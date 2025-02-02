@@ -302,7 +302,6 @@ static void get_method(struct handler *h, struct bufio *bio, sv request_path)
         begin_200(bio, request_path, NULL);
         send_file(bio, f);
     }
-    hclose_file(f);
 }
 
 void http_connection(struct handler *h, struct bufio *bio)
