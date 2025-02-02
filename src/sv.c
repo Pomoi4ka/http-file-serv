@@ -180,3 +180,11 @@ sv sv_rchop_by_delim(sv *this, int delim)
 
     return result;
 }
+
+sv sv_from_sb(string_builder sb)
+{
+    sv this;
+    this.data = sb.items;
+    this.count = sb.count;
+    return this;
+}
