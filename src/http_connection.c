@@ -5,6 +5,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <ctype.h>
 
 #include "handler.h"
 
@@ -38,6 +39,25 @@ struct linux_dirent64 {
     unsigned char  d_type;   /* File type */
     char           d_name[256]; /* Filename (null-terminated) */
 };
+
+static string_builder uri_decode(struct handler *h, sv string)
+{
+    string_builder sb = {0};
+    size_t i;
+
+    for (i = 0; i < string.count; ++i) {
+        int c = string.data[i];
+        if (string.data[i] == '%') {
+            char b[3];
+            memcpy(b, &string.data[i + 1], 2);
+            b[2] = 0;
+            c = strtol(b, NULL, 16);
+            i += 2;
+        }
+        da_append(&sb, c);
+    }
+    return sb;
+}
 
 static int read_line(struct http_request *hr, struct bufio *bio)
 {
@@ -82,7 +102,7 @@ static int parse_http_request(struct handler *h, struct http_request *hr, struct
     return 1;
 }
 
-static void parse_request_line(sv reql, sv *method, sv *path, sv *query)
+static void parse_request_line(struct handler *h, sv reql, sv *method, sv *path, sv *query)
 {
     sv path_and_query;
 
@@ -90,7 +110,7 @@ static void parse_request_line(sv reql, sv *method, sv *path, sv *query)
     sv_chop(&reql, 1);
 
     path_and_query = sv_chop_by_delim(&reql, ' ');
-    *path = sv_chop_by_delim(&path_and_query, '?');
+    *path = sv_from_sb(uri_decode(h, sv_chop_by_delim(&path_and_query, '?')));
     memset(query, 0, sizeof *query);
     if (path_and_query.count == 0) return;
     sv_chop(&path_and_query, 1);
@@ -223,7 +243,7 @@ void send_dir(struct handler *h, struct bufio *bio, struct file *f, sv path)
           compare_entries);
 
     send_cstr(bio, "<html>");
-    send_cstr(bio, "<head><title>Index of ");
+    send_cstr(bio, "<head><meta charset=\"UTF-8\"><title>Index of ");
     bio_send(bio, path.data, path.count);
     send_cstr(bio, "</title><link rel=\""
               "stylesheet\" href=\""
@@ -309,7 +329,7 @@ void http_connection(struct handler *h, struct bufio *bio)
     set_timeout(h, DEFAULT_TIMEOUT);
     if (parse_http_request(h, &request, bio) < 0) return;
 
-    parse_request_line(request.request_line,
+    parse_request_line(h, request.request_line,
                        &method, &requested_path, &query);
 
     set_timeout(h, DEFAULT_TIMEOUT);

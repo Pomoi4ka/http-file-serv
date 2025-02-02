@@ -2,6 +2,7 @@
 #define SV_H_
 
 #include <stddef.h>
+#include "sb.h"
 
 typedef struct {
     const char *data;
@@ -28,5 +29,6 @@ sv sv_trim_left(sv);
 sv sv_trim_right(sv);
 sv sv_trim(sv);
 sv sv_strip_prefix(sv, const char *);
+sv sv_from_sb(string_builder);
 
 #endif
