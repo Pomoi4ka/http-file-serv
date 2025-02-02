@@ -1,3 +1,5 @@
+#define _POSIX_C_SOURCE 3
+
 #include "bufio.h"
 #include "sb.h"
 
@@ -120,6 +122,11 @@ static void parse_request_line(struct handler *h, sv reql, sv *method, sv *path,
 static void send_cstr(struct bufio *bio, const char *cstr)
 {
     bio_send(bio, cstr, strlen(cstr));
+}
+
+static void send_sv(struct bufio *bio, sv string)
+{
+    bio_send(bio, string.data, string.count);
 }
 
 static void throw_400(struct bufio *bio)
@@ -252,29 +259,49 @@ void send_dir(struct handler *h, struct bufio *bio, struct file *f, sv path)
               "<h1>Index of ");
     bio_send(bio, path.data, path.count);
     send_cstr(bio, "</h1><hr><div style=\"margin: auto; "
-              "max-width: 800px;\"><table>");
+              "max-width: 900px;\"><table>");
 
     for (i = 0; i < render.count; ++i) {
         send_cstr(bio, "<tr>");
         if (render.items[i].meta.is_dir) {
-            send_cstr(bio, "<td style=\"color: cyan\"><a href=\"");
+            send_cstr(bio, "<td colspan=\"3\" style=\"color: cyan\"><a href=\"");
             send_cstr(bio, render.items[i].name);
             send_cstr(bio, "/\"><img src=\"/tree/dir.svg\" alt=\"[folder]\">");
             send_cstr(bio, render.items[i].name);
             send_cstr(bio, "/");
         } else {
             char buf[64];
+            sv time_sv;
+            struct tm tm;
             send_cstr(bio, "<td><a href=\"");
             send_cstr(bio, render.items[i].name);
             send_cstr(bio, "\">");
             send_cstr(bio, render.items[i].name);
-            sprintf(buf, "<span style=\"float: right;\">%luB</span>", render.items[i].meta.size);
+            send_cstr(bio, "</a></td>");
+            send_cstr(bio, "<td style=\"text-align: center;\" title=\"");
+            time_sv.data = ctime(&render.items[i].meta.mod_time);
+            time_sv.count = strlen(time_sv.data) - 1;
+            send_sv(bio, time_sv);
+            send_cstr(bio, "\">");
+            localtime_r(&render.items[i].meta.mod_time, &tm);
+
+            sprintf(buf, "%d-%02d-%02d",
+                    tm.tm_year + 1900, tm.tm_mon + 1,
+                    tm.tm_mday);
+            send_cstr(bio, buf);
+            send_cstr(bio, "</td>");
+            send_cstr(bio, "<td style=\"text-align: right;\">");
+            sprintf(buf, "%luB", render.items[i].meta.size);
             send_cstr(bio, buf);
         }
-        send_cstr(bio, "</a></td></tr>");
+        send_cstr(bio, "</td></tr>");
     }
 
-    send_cstr(bio, "</table></div></body></html>");
+    send_cstr(bio, "</table></div></body><script>"
+              "[...document.querySelectorAll(\"tr\")].forEach(elem => elem.addEventListener(\"click\", () => {"
+              "    window.location.href = elem.querySelector(\"a\").getAttribute(\"href\");"
+              "}));"
+              "</script></html>");
 }
 
 void send_file(struct bufio *bio, struct file *f)

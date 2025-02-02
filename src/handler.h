@@ -3,12 +3,14 @@
 
 #include "sv.h"
 #include <stdint.h>
+#include <time.h>
 
 struct handler;
 struct file;
 struct file_meta {
     uint64_t size;
     char is_dir;
+    time_t mod_time;
 };
 
 #define NO_TIMEOUT      -2

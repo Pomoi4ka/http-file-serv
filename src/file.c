@@ -12,6 +12,17 @@
 
 #include "connection.h"
 
+static struct file_meta filemeta_from_stat(const struct stat *stat)
+{
+    struct file_meta meta;
+
+    meta.is_dir = (stat->st_mode & S_IFMT) == S_IFDIR;
+    meta.size = stat->st_size;
+    meta.mod_time = stat->st_mtim.tv_sec;
+
+    return meta;
+}
+
 struct file *hopen_file(struct handler *h, sv path_sv, int mode)
 {
     char *path;
@@ -42,8 +53,7 @@ struct file *hopen_file(struct handler *h, sv path_sv, int mode)
     }
 
     fstat(f.fd, &stat);
-    f.meta.is_dir = (stat.st_mode & S_IFMT) == S_IFDIR;
-    f.meta.size = stat.st_size;
+    f.meta = filemeta_from_stat(&stat);
 
     cf = table_insert(h->cons, TABLE_CONS_FILES, &f);
     table_insert(&h->as.task, TABLE_TASK_FILES, &cf);
@@ -83,8 +93,7 @@ int hfilemeta_at(struct file *f, const char *name, struct file_meta *meta)
     ret = fstatat(f->fd, name, &stat, 0);
 
     if (ret < 0) return -1;
-    meta->is_dir = (stat.st_mode & S_IFMT) == S_IFDIR;
-    meta->size = stat.st_size;
+    *meta = filemeta_from_stat(&stat);
     return 0;
 }
 
