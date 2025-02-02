@@ -195,17 +195,18 @@ char *hstrdup(struct handler *h, const char *cstr)
 
 struct entry {
     const char *name;
-    int is_dir;
+    struct file_meta meta;
+    char has_meta;
 };
 
 int compare_entries(const void *_e1, const void *_e2)
 {
     const struct entry *e1 = _e1, *e2 = _e2;
 
-    if (e1->is_dir == e2->is_dir) {
+    if (e1->meta.is_dir == e2->meta.is_dir) {
         return strcmp(e1->name, e2->name);
     } else {
-        return e2->is_dir - e1->is_dir;
+        return e2->meta.is_dir - e1->meta.is_dir;
     }
 }
 
@@ -233,7 +234,7 @@ void send_dir(struct handler *h, struct bufio *bio, struct file *f, sv path)
             if (strcmp(d->d_name, ".") == 0) continue;
 
             e.name = hstrdup(h, d->d_name);
-            e.is_dir = his_dir_at(f, d->d_name);
+            e.has_meta = !(hfilemeta_at(f, d->d_name, &e.meta) < 0);
 
             da_append(&render, e);
         }
@@ -255,17 +256,20 @@ void send_dir(struct handler *h, struct bufio *bio, struct file *f, sv path)
 
     for (i = 0; i < render.count; ++i) {
         send_cstr(bio, "<tr>");
-        if (render.items[i].is_dir) {
+        if (render.items[i].meta.is_dir) {
             send_cstr(bio, "<td style=\"color: cyan\"><a href=\"");
             send_cstr(bio, render.items[i].name);
             send_cstr(bio, "/\"><img src=\"/tree/dir.svg\" alt=\"[folder]\">");
             send_cstr(bio, render.items[i].name);
             send_cstr(bio, "/");
         } else {
+            char buf[64];
             send_cstr(bio, "<td><a href=\"");
             send_cstr(bio, render.items[i].name);
             send_cstr(bio, "\">");
             send_cstr(bio, render.items[i].name);
+            sprintf(buf, "<span style=\"float: right;\">%luB</span>", render.items[i].meta.size);
+            send_cstr(bio, buf);
         }
         send_cstr(bio, "</a></td></tr>");
     }

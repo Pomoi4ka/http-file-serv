@@ -4,6 +4,7 @@
 #include <libco.h>
 #include <openssl/ssl.h>
 #include <time.h>
+#include <stdint.h>
 
 #include "rb-tree.h"
 #include "da.h"
@@ -27,8 +28,8 @@ struct handlers {
 
 struct file {
     struct handler *hnd;
+    struct file_meta meta;
     int fd;
-    char is_dir;
 };
 
 enum table_type {

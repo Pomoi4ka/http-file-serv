@@ -42,7 +42,8 @@ struct file *hopen_file(struct handler *h, sv path_sv, int mode)
     }
 
     fstat(f.fd, &stat);
-    f.is_dir = (stat.st_mode & S_IFMT) == S_IFDIR;
+    f.meta.is_dir = (stat.st_mode & S_IFMT) == S_IFDIR;
+    f.meta.size = stat.st_size;
 
     cf = table_insert(h->cons, TABLE_CONS_FILES, &f);
     table_insert(&h->as.task, TABLE_TASK_FILES, &cf);
@@ -52,7 +53,7 @@ struct file *hopen_file(struct handler *h, sv path_sv, int mode)
 
 int his_dir(struct file *file)
 {
-    return file->is_dir;
+    return file->meta.is_dir;
 }
 
 void hclose_file(struct file *file)
@@ -66,7 +67,7 @@ void hclose_file(struct file *file)
 size_t hread_file(struct file *f, void *buf, size_t size)
 {
     size_t ret_size;
-    if (f->is_dir) {
+    if (f->meta.is_dir) {
         ret_size = getdents64(f->fd, buf, size);
     } else {
         ret_size = read(f->fd, buf, size);
@@ -74,15 +75,17 @@ size_t hread_file(struct file *f, void *buf, size_t size)
     return ret_size;
 }
 
-int his_dir_at(struct file *f, const char *name)
+int hfilemeta_at(struct file *f, const char *name, struct file_meta *meta)
 {
     struct stat stat;
     int ret;
-    if (!f->is_dir) return -1;
+    if (!f->meta.is_dir) return -1;
     ret = fstatat(f->fd, name, &stat, 0);
 
     if (ret < 0) return -1;
-    return (stat.st_mode & S_IFMT) == S_IFDIR;
+    meta->is_dir = (stat.st_mode & S_IFMT) == S_IFDIR;
+    meta->size = stat.st_size;
+    return 0;
 }
 
 int htest_dir(struct handler *h, sv path_sv)
