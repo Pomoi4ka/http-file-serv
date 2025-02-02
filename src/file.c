@@ -12,8 +12,6 @@
 
 #include "connection.h"
 
-/* TODO: file io should be done in the separate thread to minimize
-   blocking situations */
 struct file *hopen_file(struct handler *h, sv path, int mode)
 {
     char buf[512];
@@ -94,10 +92,9 @@ int handle_file_func(void *f, void *data)
     return 1;
 }
 
+/* TODO: get rid of this function */
 void handle_files(struct connections *cs)
 {
-    /* TODO: make this a thread and don't forget to mutex cs
-       since handle_file_func would modify cs to en-yield tasks */
     rbtree_traverse(cs->tables[TABLE_CONS_FILES].table, NULL, handle_file_func);
 }
 
