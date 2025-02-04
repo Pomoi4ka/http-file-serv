@@ -41,6 +41,13 @@ int main(int argc, const char *argv[])
                 fprintf(stderr, "ERROR: file expected\n");
                 return 1;
             }
+        } else if (strcmp(arg, "-p") == 0) {
+            arg = shift_args(argc, argv);
+            if (arg == NULL) {
+                fprintf(stderr, "ERROR: port number expected\n");
+                return 1;
+            }
+            port = atoi(arg);
         } else {
             fprintf(stderr, "ERROR: unknown argument: %s\n", arg);
             return 1;
