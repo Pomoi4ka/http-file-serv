@@ -323,10 +323,30 @@ static void redir_with_slash(struct bufio *bio, sv request_path)
     send_cstr(bio, "/\r\n\r\n");
 }
 
+static int path_depth(sv path)
+{
+    int depth = 0;
+    while (path.count) {
+        sv part = sv_chop_by_delim(&path, '/');
+        sv_chop(&path, 1);
+        if (part.count == 0) continue;
+        if (sv_eq_cstr(part, ".")) continue;
+        if (sv_eq_cstr(part, "..")) depth--;
+        else depth++;
+    }
+
+    return depth;
+}
+
 static void get_method(struct handler *h, struct bufio *bio, sv request_path)
 {
     struct file *f;
     if (!sv_starts_with(request_path, "/tree/")) {
+        throw_403(bio);
+        return;
+    }
+
+    if (path_depth(request_path) < 1) {
         throw_403(bio);
         return;
     }

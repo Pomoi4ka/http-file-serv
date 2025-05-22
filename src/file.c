@@ -9,8 +9,11 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <dirent.h>
+#include <sys/syscall.h>
 
 #include "connection.h"
+
+#define getdents64(fd, buf, count) syscall(SYS_getdents64, fd, buf, count)
 
 static struct file_meta filemeta_from_stat(const struct stat *stat)
 {
